@@ -327,6 +327,67 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
           </div>
 
           <div className="space-y-4 text-xs">
+            {/* ID Dokumen Google Spreadsheet */}
+            <div className="p-4 bg-amber-50/70 border border-amber-200/80 rounded-2xl space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Database className="w-4 h-4 text-amber-700" />
+                  <label className="font-bold text-amber-950 text-xs">
+                    ID Dokumen Google Spreadsheet *
+                  </label>
+                  <span className="text-[10px] bg-amber-200 text-amber-900 font-bold px-2 py-0.5 rounded-full">
+                    Target Sinkronisasi
+                  </span>
+                </div>
+
+                <a
+                  href={formData.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${formData.googleSpreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4'}/edit`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs font-bold text-amber-800 hover:text-amber-950 flex items-center gap-1.5 underline underline-offset-2 shrink-0"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Buka Spreadsheet di Tab Baru</span>
+                </a>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  disabled={!isAdmin}
+                  value={formData.googleSpreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4'}
+                  onChange={e => {
+                    const id = e.target.value.trim();
+                    setFormData({
+                      ...formData,
+                      googleSpreadsheetId: id,
+                      spreadsheetUrl: id ? `https://docs.google.com/spreadsheets/d/${id}/edit` : '',
+                    });
+                  }}
+                  placeholder="1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4"
+                  className="flex-1 px-3 py-2.5 bg-white border border-amber-300 rounded-xl font-mono text-xs text-stone-900 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-700/20"
+                />
+                {formData.googleSpreadsheetId !== '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormData(prev => ({
+                        ...prev,
+                        googleSpreadsheetId: '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4',
+                        spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4/edit',
+                      }));
+                    }}
+                    className="px-3.5 py-2.5 bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold rounded-xl shrink-0"
+                  >
+                    Reset ID Albashiroh
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-stone-600 leading-relaxed">
+                ID spreadsheet tempat database 23 sheet dan modul Landing Page disimpan. Pastikan spreadsheet telah diatur hak aksesnya (atau jalankan skrip di menu <strong>Ekstensi &gt; Apps Script</strong> pada spreadsheet tersebut).
+              </p>
+            </div>
+
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="block font-semibold text-stone-700">

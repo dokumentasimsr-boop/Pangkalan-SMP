@@ -19,6 +19,11 @@ import {
   SKUItem,
   SuratRecord,
   User,
+  LandingPageContent,
+  LandingKegiatanItem,
+  LandingKarakterItem,
+  LandingReguItem,
+  LandingPembinaItem,
 } from '../types';
 
 /**
@@ -45,6 +50,12 @@ export interface FullDatabasePayload {
   dokumentasi?: Dokumentasi[];
   suratMenyurat?: SuratRecord[];
   logAktivitas?: LogAktivitas[];
+  spreadsheetId?: string;
+  landingContent?: LandingPageContent;
+  landingIdentitas?: Array<{ Parameter: string; Nilai: string; Kategori: string; Keterangan: string }>;
+  landingGaleri?: any[];
+  landingKarakter?: any[];
+  landingReguPembina?: any[];
 }
 
 export interface GasApiResponse<T = unknown> {
@@ -965,6 +976,342 @@ export function normalizeConfig(raw: unknown, existingConfig?: Partial<AppConfig
   return result;
 }
 
+/**
+ * Konversi struktur objek LandingPageContent menjadi data baris untuk 4 Sheet di Google Spreadsheet:
+ * 1. LANDING_IDENTITAS
+ * 2. LANDING_GALERI
+ * 3. LANDING_KARAKTER
+ * 4. LANDING_REGU_PEMBINA
+ */
+export function convertLandingContentToSheetsPayload(content: LandingPageContent) {
+  const identitas = content.identitas || ({} as any);
+  const hero = identitas.hero || {};
+
+  const identitasRows = [
+    { Parameter: 'NAMA_PANGKALAN', Nilai: identitas.namaPangkalan || '', Kategori: 'Identitas', Keterangan: 'Nama pangkalan resmi Gugus Depan' },
+    { Parameter: 'NAMA_SEKOLAH', Nilai: identitas.namaSekolah || '', Kategori: 'Identitas', Keterangan: 'Nama lembaga sekolah induk' },
+    { Parameter: 'NOMOR_GUDEP_PA', Nilai: identitas.nomorGudepPutra || '', Kategori: 'Gugus Depan', Keterangan: 'Nomor Gudep Satuan Putra' },
+    { Parameter: 'NOMOR_GUDEP_PI', Nilai: identitas.nomorGudepPutri || '', Kategori: 'Gugus Depan', Keterangan: 'Nomor Gudep Satuan Putri' },
+    { Parameter: 'KWARRAN', Nilai: identitas.kwarran || '', Kategori: 'Kwartir', Keterangan: 'Kwartir Ranting' },
+    { Parameter: 'KWARCAB', Nilai: identitas.kwarcab || '', Kategori: 'Kwartir', Keterangan: 'Kwartir Cabang' },
+    { Parameter: 'KWARDA', Nilai: identitas.kwarda || '', Kategori: 'Kwartir', Keterangan: 'Kwartir Daerah' },
+    { Parameter: 'ALAMAT', Nilai: identitas.alamat || '', Kategori: 'Kontak', Keterangan: 'Alamat lengkap pangkalan' },
+    { Parameter: 'TELEPON', Nilai: identitas.telepon || '', Kategori: 'Kontak', Keterangan: 'Nomor telepon pangkalan' },
+    { Parameter: 'EMAIL', Nilai: identitas.email || '', Kategori: 'Kontak', Keterangan: 'Email resmi pangkalan' },
+    { Parameter: 'WEBSITE', Nilai: identitas.website || '', Kategori: 'Kontak', Keterangan: 'Website resmi pangkalan / sekolah' },
+    { Parameter: 'LOGO_PANGKALAN_URL', Nilai: identitas.logoPangkalanUrl || '', Kategori: 'Media', Keterangan: 'URL logo pangkalan / gugus depan' },
+    { Parameter: 'HERO_TAGLINE', Nilai: hero.tagline || '', Kategori: 'Hero Banner', Keterangan: 'Sub-judul di atas judul hero' },
+    { Parameter: 'HERO_TITLE', Nilai: hero.title || '', Kategori: 'Hero Banner', Keterangan: 'Judul utama hero section landing page' },
+    { Parameter: 'HERO_DESCRIPTION', Nilai: hero.description || '', Kategori: 'Hero Banner', Keterangan: 'Deskripsi singkat di banner utama' },
+    { Parameter: 'HERO_IMAGE_URL', Nilai: hero.heroImageUrl || '', Kategori: 'Hero Banner', Keterangan: 'URL foto utama background hero banner' },
+    { Parameter: 'BADGE_AKBAR_TITLE', Nilai: hero.badgeAkbarTitle || '', Kategori: 'Hero Badge', Keterangan: 'Judul badge akbar di hero' },
+    { Parameter: 'BADGE_AKBAR_SUB', Nilai: hero.badgeAkbarSub || '', Kategori: 'Hero Badge', Keterangan: 'Keterangan badge akbar di hero' },
+    { Parameter: 'BADGE_SKU_TITLE', Nilai: hero.badgeSkuTitle || '', Kategori: 'Hero Badge', Keterangan: 'Judul badge pencapaian SKU di hero' },
+    { Parameter: 'BADGE_SKU_SUB', Nilai: hero.badgeSkuSub || '', Kategori: 'Hero Badge', Keterangan: 'Keterangan badge SKU di hero' },
+    { Parameter: 'KWARDA_TEXT', Nilai: hero.kwardaText || '', Kategori: 'Hero Banner', Keterangan: 'Teks kwarda/kwarcab badge' },
+  ];
+
+  const galeriRows = (content.galeriKegiatan || []).map((g: LandingKegiatanItem) => ({
+    ID_Galeri: g.id || '',
+    Judul_Liputan: g.judul || '',
+    Kategori: g.kategori || '',
+    Nama_Kegiatan: g.namaKegiatan || '',
+    Deskripsi: g.deskripsi || '',
+    URL_Foto: g.imageUrl || '',
+    Sasaran: g.sasaran || '',
+    Frekuensi: g.frekuensi || '',
+    Tag_Warna: g.tagWarna || 'amber',
+    Sorotan_Highlights: Array.isArray(g.poinHighlights) ? g.poinHighlights.join(' | ') : (g.poinHighlights || ''),
+  }));
+
+  const karakterRows: any[] = [];
+  if (Array.isArray(content.kodeKehormatan?.triSatyaPoin)) {
+    content.kodeKehormatan.triSatyaPoin.forEach((p, idx) => {
+      karakterRows.push({
+        Kategori_Kode: 'TRISATYA',
+        Nomor_Urut: idx + 1,
+        Istilah_Atau_Judul: `Poin ${idx + 1}`,
+        Arti_Terjemahan: p,
+        Penjelasan_Deskripsi: p,
+        Ikon: 'Award',
+      });
+    });
+  }
+  if (Array.isArray(content.kodeKehormatan?.dasaDarmaItems)) {
+    content.kodeKehormatan.dasaDarmaItems.forEach((d, idx) => {
+      karakterRows.push({
+        Kategori_Kode: 'DASADARMA',
+        Nomor_Urut: idx + 1,
+        Istilah_Atau_Judul: `Darma ${idx + 1}`,
+        Arti_Terjemahan: d,
+        Penjelasan_Deskripsi: d,
+        Ikon: 'Star',
+      });
+    });
+  }
+  if (Array.isArray(content.kodeKehormatan?.karakterSITItems)) {
+    content.kodeKehormatan.karakterSITItems.forEach((sit, idx) => {
+      karakterRows.push({
+        Kategori_Kode: 'KARAKTER_SIT',
+        Nomor_Urut: sit.nomor || (idx + 1),
+        Istilah_Atau_Judul: sit.istilahArab || '',
+        Arti_Terjemahan: sit.arti || '',
+        Penjelasan_Deskripsi: sit.keterangan || '',
+        Ikon: sit.id || 'Karakter',
+      });
+    });
+  }
+
+  const reguPembinaRows: any[] = [];
+  if (Array.isArray(content.reguDanPembina?.pembinaList)) {
+    content.reguDanPembina.pembinaList.forEach(p => {
+      reguPembinaRows.push({
+        Tipe_Data: 'PEMBINA',
+        ID: p.id || '',
+        Nama_Lengkap_Atau_Regu: p.nama || '',
+        Gender: p.gender || 'Pa',
+        Gelar_Atau_Pinru: p.gelar || '',
+        Jabatan_Atau_Anggota: p.jabatan || '',
+        Kontak_Atau_Slogan: p.kontak || '',
+        Email_Atau_Emoji: p.email || '',
+        URL_Foto_Atau_Lambang: p.fotoUrl || '',
+        Pesan_Motivasi: p.pesanMotivasi || '',
+      });
+    });
+  }
+  if (Array.isArray(content.reguDanPembina?.reguPutra)) {
+    content.reguDanPembina.reguPutra.forEach(r => {
+      reguPembinaRows.push({
+        Tipe_Data: 'REGU_PA',
+        ID: r.id || '',
+        Nama_Lengkap_Atau_Regu: r.nama || '',
+        Gender: 'Pa',
+        Gelar_Atau_Pinru: r.pinru || '',
+        Jabatan_Atau_Anggota: String(r.jumlahAnggota || 8),
+        Kontak_Atau_Slogan: r.semboyan || '',
+        Email_Atau_Emoji: r.iconEmoji || '🦅',
+        URL_Foto_Atau_Lambang: r.lambangUrl || '',
+        Pesan_Motivasi: '',
+      });
+    });
+  }
+  if (Array.isArray(content.reguDanPembina?.reguPutri)) {
+    content.reguDanPembina.reguPutri.forEach(r => {
+      reguPembinaRows.push({
+        Tipe_Data: 'REGU_PI',
+        ID: r.id || '',
+        Nama_Lengkap_Atau_Regu: r.nama || '',
+        Gender: 'Pi',
+        Gelar_Atau_Pinru: r.pinru || '',
+        Jabatan_Atau_Anggota: String(r.jumlahAnggota || 8),
+        Kontak_Atau_Slogan: r.semboyan || '',
+        Email_Atau_Emoji: r.iconEmoji || '🌸',
+        URL_Foto_Atau_Lambang: r.lambangUrl || '',
+        Pesan_Motivasi: '',
+      });
+    });
+  }
+
+  return {
+    landingIdentitas: identitasRows,
+    landingGaleri: galeriRows,
+    landingKarakter: karakterRows,
+    landingReguPembina: reguPembinaRows,
+  };
+}
+
+export function normalizeLandingIdentitas(raw: any, existingIdentitas?: any) {
+  const dict: Record<string, string> = {};
+  if (Array.isArray(raw)) {
+    raw.forEach(r => {
+      if (typeof r === 'object' && r !== null) {
+        const p = normalizeKey(String(r.Parameter || r.parameter || r.Key || r.key || ''));
+        const v = String(r.Nilai !== undefined ? r.Nilai : (r.nilai !== undefined ? r.nilai : (r.Value !== undefined ? r.Value : ''))).trim();
+        if (p) dict[p] = v;
+      }
+    });
+  } else if (typeof raw === 'object' && raw !== null) {
+    Object.keys(raw).forEach(k => {
+      dict[normalizeKey(k)] = String(raw[k] || '').trim();
+    });
+  }
+
+  return {
+    namaPangkalan: dict['namapangkalan'] || dict['namasekolah'] || existingIdentitas?.namaPangkalan || 'Pangkalan SMP IT Albashiroh Turen',
+    namaSekolah: dict['namasekolah'] || dict['namapangkalan'] || existingIdentitas?.namaSekolah || 'SMP IT Albashiroh',
+    nomorGudepPutra: dict['nomorgudeppa'] || dict['nomorgudepputra'] || existingIdentitas?.nomorGudepPutra || '15.089',
+    nomorGudepPutri: dict['nomorgudeppi'] || dict['nomorgudepputri'] || existingIdentitas?.nomorGudepPutri || '15.090',
+    kwarran: dict['kwarran'] || existingIdentitas?.kwarran || 'Turen',
+    kwarcab: dict['kwarcab'] || existingIdentitas?.kwarcab || 'Kabupaten Malang',
+    kwarda: dict['kwarda'] || existingIdentitas?.kwarda || 'Jawa Timur',
+    alamat: dict['alamat'] || existingIdentitas?.alamat || 'Jl. Panglima Sudirman No. 45, Turen',
+    telepon: dict['telepon'] || existingIdentitas?.telepon || '(0341) 824555',
+    email: dict['email'] || existingIdentitas?.email || 'pramuka.albashiroh@gmail.com',
+    website: dict['website'] || existingIdentitas?.website || 'https://smpitalbashiroh.sch.id',
+    logoPangkalanUrl: dict['logopangkalanurl'] || dict['logosekolah'] || existingIdentitas?.logoPangkalanUrl || '',
+    hero: {
+      tagline: dict['herotagline'] || existingIdentitas?.hero?.tagline || 'GERAKAN PRAMUKA SIT • GUGUS DEPAN KAB. MALANG',
+      title: dict['herotitle'] || existingIdentitas?.hero?.title || 'Pramuka Penggalang SMP IT Albashiroh Turen',
+      description: dict['herodescription'] || existingIdentitas?.hero?.description || 'Membina generasi muslim tangguh, mandiri, disiplin, berakhlak mulia, dan siap memimpin masa depan bangsa.',
+      heroImageUrl: dict['heroimageurl'] || existingIdentitas?.hero?.heroImageUrl || '',
+      badgeAkbarTitle: dict['badgeakbartitle'] || existingIdentitas?.hero?.badgeAkbarTitle || 'KEMAH AKBAR 2026',
+      badgeAkbarSub: dict['badgeakbarsub'] || existingIdentitas?.hero?.badgeAkbarSub || 'Bumi Perkemahan Coban Rondo',
+      badgeSkuTitle: dict['badgeskutitle'] || existingIdentitas?.hero?.badgeSkuTitle || '98% Tuntas SKU',
+      badgeSkuSub: dict['badgeskusub'] || existingIdentitas?.hero?.badgeSkuSub || 'Ramu • Rakit • Terap',
+      kwardaText: dict['kwardatext'] || existingIdentitas?.hero?.kwardaText || 'Kwarran Turen - Kwarcab Kab. Malang - Kwarda Jatim',
+    },
+  };
+}
+
+export function normalizeLandingGaleri(rows: any[]): LandingKegiatanItem[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r, idx) => {
+    const norm: Record<string, any> = {};
+    for (const k in r) {
+      norm[normalizeKey(k)] = r[k];
+    }
+
+    const hlRaw = norm['sorotanhighlights'] || norm['highlights'] || norm['sorotan'] || '';
+    let poinHighlights: string[] = [];
+    if (Array.isArray(hlRaw)) {
+      poinHighlights = hlRaw;
+    } else if (typeof hlRaw === 'string' && hlRaw.trim()) {
+      poinHighlights = hlRaw.split(/[|\n]/).map(s => s.trim()).filter(Boolean);
+    }
+
+    return {
+      id: String(norm['idgaleri'] || norm['id'] || `KEG-${idx + 1}`).trim(),
+      judul: String(norm['judulliputan'] || norm['judul'] || 'KEGIATAN PRAMUKA').trim(),
+      kategori: String(norm['kategori'] || 'Kegiatan Kepramukaan').trim(),
+      namaKegiatan: String(norm['namakegiatan'] || norm['nama'] || 'Kegiatan').trim(),
+      deskripsi: String(norm['deskripsi'] || norm['keterangan'] || '').trim(),
+      imageUrl: String(norm['urlfoto'] || norm['imageurl'] || norm['foto'] || '').trim(),
+      sasaran: String(norm['sasaran'] || 'Seluruh Santri').trim(),
+      frekuensi: String(norm['frekuensi'] || 'Tahunan').trim(),
+      tagWarna: (norm['tagwarna'] || 'amber') as any,
+      poinHighlights,
+    };
+  });
+}
+
+export function normalizeLandingKarakter(rows: any[], existing?: any) {
+  const triSatyaPoin: string[] = [];
+  const dasaDarmaItems: string[] = [];
+  const karakterSITItems: LandingKarakterItem[] = [];
+
+  if (Array.isArray(rows)) {
+    rows.forEach((r, idx) => {
+      const norm: Record<string, any> = {};
+      for (const k in r) {
+        norm[normalizeKey(k)] = r[k];
+      }
+
+      const kat = String(norm['kategorikode'] || norm['kategori'] || norm['tipe'] || '').trim().toUpperCase();
+      const nomor = Number(norm['nomorurut'] || norm['nomor'] || norm['no'] || idx + 1);
+      const judul = String(norm['istilahatau_judul'] || norm['istilahataujudul'] || norm['judul'] || norm['istilah'] || '').trim();
+      const arti = String(norm['artiterjemahan'] || norm['arti'] || norm['terjemahan'] || '').trim();
+      const deskripsi = String(norm['penjelasandeskripsi'] || norm['deskripsi'] || norm['keterangan'] || '').trim();
+
+      if (kat.includes('TRISATYA') || kat.includes('TRI_SATYA')) {
+        triSatyaPoin.push(arti || deskripsi || judul);
+      } else if (kat.includes('DASADARMA') || kat.includes('DASA_DARMA')) {
+        dasaDarmaItems.push(arti || deskripsi || judul);
+      } else if (kat.includes('KARAKTER') || kat.includes('SIT')) {
+        karakterSITItems.push({
+          id: `karakter-${nomor}`,
+          nomor: isNaN(nomor) ? idx + 1 : nomor,
+          istilahArab: judul,
+          arti: arti,
+          keterangan: deskripsi,
+        });
+      }
+    });
+  }
+
+  return {
+    triSatyaTitle: existing?.triSatyaTitle || 'TRI SATYA PRAMUKA',
+    triSatyaIntro: existing?.triSatyaIntro || 'Demi kehormatanku aku berjanji akan bersungguh-sungguh:',
+    triSatyaPoin: triSatyaPoin.length > 0 ? triSatyaPoin : (existing?.triSatyaPoin || []),
+    dasaDarmaTitle: existing?.dasaDarmaTitle || 'DASA DARMA PRAMUKA',
+    dasaDarmaItems: dasaDarmaItems.length > 0 ? dasaDarmaItems : (existing?.dasaDarmaItems || []),
+    karakterSITTitle: existing?.karakterSITTitle || '7 Karakter Utama Pramuka SIT',
+    karakterSITItems: karakterSITItems.length > 0 ? karakterSITItems : (existing?.karakterSITItems || []),
+    catatanKarakter: existing?.catatanKarakter || '',
+  };
+}
+
+export function normalizeLandingReguPembina(rows: any[], existing?: any) {
+  const pembinaList: LandingPembinaItem[] = [];
+  const reguPutra: LandingReguItem[] = [];
+  const reguPutri: LandingReguItem[] = [];
+
+  if (Array.isArray(rows)) {
+    rows.forEach((r, idx) => {
+      const norm: Record<string, any> = {};
+      for (const k in r) {
+        norm[normalizeKey(k)] = r[k];
+      }
+
+      const tipe = String(norm['tipedata'] || norm['tipe'] || '').trim().toUpperCase();
+      const id = String(norm['id'] || `ID-${idx + 1}`).trim();
+      const nama = String(norm['namalengkapatauregu'] || norm['nama'] || '').trim();
+      const gender = (String(norm['gender'] || 'Pa').toLowerCase().includes('pi') ? 'Pi' : 'Pa') as 'Pa' | 'Pi';
+      const gelarOrPinru = String(norm['gelaratau_pinru'] || norm['gelarataupinru'] || norm['gelar'] || norm['pinru'] || '').trim();
+      const jabOrAnggota = String(norm['jabatanatau_anggota'] || norm['jabatanatauanggota'] || norm['jabatan'] || norm['jumlahanggota'] || '').trim();
+      const kontakOrSlogan = String(norm['kontakatau_slogan'] || norm['kontakatauslogan'] || norm['kontak'] || norm['slogan'] || norm['semboyan'] || '').trim();
+      const emailOrEmoji = String(norm['emailatau_emoji'] || norm['emailatauemoji'] || norm['email'] || norm['emoji'] || '').trim();
+      const fotoOrLambang = String(norm['urlfotoataulambang'] || norm['urlfotoatau_lambang'] || norm['foto'] || norm['lambang'] || norm['fotourl'] || '').trim();
+      const motivasi = String(norm['pesanmotivasi'] || norm['motivasi'] || '').trim();
+
+      if (tipe === 'PEMBINA' || (!tipe && (gelarOrPinru.includes('KM') || norm['kontak']))) {
+        pembinaList.push({
+          id,
+          nama,
+          gelar: gelarOrPinru || 'KMD',
+          jabatan: jabOrAnggota || 'Pembina Penggalang',
+          gender,
+          kontak: kontakOrSlogan,
+          email: emailOrEmoji,
+          fotoUrl: fotoOrLambang,
+          pesanMotivasi: motivasi,
+        });
+      } else if (tipe === 'REGU_PI' || gender === 'Pi') {
+        reguPutri.push({
+          id,
+          nama: nama.startsWith('Regu') ? nama : `Regu ${nama}`,
+          gender: 'Pi',
+          pinru: gelarOrPinru || 'Pemimpin Regu',
+          jumlahAnggota: parseInt(jabOrAnggota, 10) || 8,
+          semboyan: kontakOrSlogan,
+          iconEmoji: emailOrEmoji || '🌸',
+          lambangUrl: fotoOrLambang,
+        });
+      } else {
+        reguPutra.push({
+          id,
+          nama: nama.startsWith('Regu') ? nama : `Regu ${nama}`,
+          gender: 'Pa',
+          pinru: gelarOrPinru || 'Pemimpin Regu',
+          jumlahAnggota: parseInt(jabOrAnggota, 10) || 8,
+          semboyan: kontakOrSlogan,
+          iconEmoji: emailOrEmoji || '🦅',
+          lambangUrl: fotoOrLambang,
+        });
+      }
+    });
+  }
+
+  return {
+    namaPasukanPutra: existing?.namaPasukanPutra || 'Pasukan Penggalang Putra',
+    noGudepPutra: existing?.noGudepPutra || '15.089',
+    namaPasukanPutri: existing?.namaPasukanPutri || 'Pasukan Penggalang Putri',
+    noGudepPutri: existing?.noGudepPutri || '15.090',
+    pembinaList: pembinaList.length > 0 ? pembinaList : (existing?.pembinaList || []),
+    reguPutra: reguPutra.length > 0 ? reguPutra : (existing?.reguPutra || []),
+    reguPutri: reguPutri.length > 0 ? reguPutri : (existing?.reguPutri || []),
+  };
+}
+
 export class GasService {
   /**
    * Memvalidasi apakah URL merupakan endpoint Google Apps Script Web App yang valid dan siap digunakan
@@ -1225,6 +1572,53 @@ export class GasService {
       result.config = normalizeConfig(data.config);
     }
 
+    // 18. LANDING CONTENT (Optional customized payload from spreadsheet)
+    if (data.landingContent || data.landingPageContent) {
+      const rawLc = data.landingContent || data.landingPageContent;
+      if (typeof rawLc === 'object' && rawLc !== null && !Array.isArray(rawLc)) {
+        result.landingContent = (rawLc as unknown) as LandingPageContent;
+      } else if (typeof rawLc === 'string') {
+        try {
+          result.landingContent = JSON.parse(rawLc) as LandingPageContent;
+        } catch {
+          // ignore parse error
+        }
+      }
+    }
+
+    // 19. LANDING 4 SUB-TABS DEDICATED SHEETS (LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA)
+    if (data.landingIdentitas || data.landingGaleri || data.landingKarakter || data.landingReguPembina) {
+      const currentLc = (result.landingContent || {}) as Partial<LandingPageContent>;
+
+      let nextIdentitas = currentLc.identitas;
+      if (data.landingIdentitas) {
+        nextIdentitas = normalizeLandingIdentitas(data.landingIdentitas, currentLc.identitas);
+      }
+
+      let nextGaleri = currentLc.galeriKegiatan;
+      if (Array.isArray(data.landingGaleri) && data.landingGaleri.length > 0) {
+        nextGaleri = normalizeLandingGaleri(data.landingGaleri);
+      }
+
+      let nextKarakter = currentLc.kodeKehormatan;
+      if (Array.isArray(data.landingKarakter) && data.landingKarakter.length > 0) {
+        nextKarakter = normalizeLandingKarakter(data.landingKarakter, currentLc.kodeKehormatan);
+      }
+
+      let nextReguPembina = currentLc.reguDanPembina;
+      if (Array.isArray(data.landingReguPembina) && data.landingReguPembina.length > 0) {
+        nextReguPembina = normalizeLandingReguPembina(data.landingReguPembina, currentLc.reguDanPembina);
+      }
+
+      result.landingContent = {
+        ...(result.landingContent || {}),
+        identitas: nextIdentitas || result.landingContent?.identitas,
+        galeriKegiatan: nextGaleri || result.landingContent?.galeriKegiatan || [],
+        kodeKehormatan: nextKarakter || result.landingContent?.kodeKehormatan,
+        reguDanPembina: nextReguPembina || result.landingContent?.reguDanPembina,
+      } as LandingPageContent;
+    }
+
     return result;
   }
 
@@ -1232,7 +1626,124 @@ export class GasService {
    * Mengirim & menimpa seluruh sheet database ke Google Spreadsheet (Push All)
    */
   static async pushFullDatabase(webAppUrl: string, fullData: FullDatabasePayload): Promise<GasApiResponse> {
-    return await this.requestGas(webAppUrl, 'SYNC_ALL', fullData, 'POST', 45000);
+    const targetSpreadsheetId = fullData.spreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+    let payloadToSend: FullDatabasePayload = {
+      ...fullData,
+      spreadsheetId: targetSpreadsheetId,
+    };
+    if (fullData.landingContent) {
+      const sheetsPayload = convertLandingContentToSheetsPayload(fullData.landingContent);
+      payloadToSend = {
+        ...payloadToSend,
+        ...sheetsPayload,
+      };
+    }
+    return await this.requestGas(webAppUrl, 'SYNC_ALL', payloadToSend, 'POST', 45000);
+  }
+
+  /**
+   * Menguji keberadaan 4 Sheet Landing Page langsung di Google Spreadsheet secara real-time
+   */
+  static async checkLandingSheetsStatus(spreadsheetId = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4'): Promise<{
+    identitas: boolean;
+    galeri: boolean;
+    karakter: boolean;
+    reguPembina: boolean;
+    allPresent: boolean;
+  }> {
+    const checkSheet = async (sheetName: string): Promise<boolean> => {
+      try {
+        const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}&_t=${Date.now()}`;
+        const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+        if (!res.ok) return false;
+        const text = await res.text();
+        return text.trim().length > 0;
+      } catch {
+        return false;
+      }
+    };
+
+    const [identitas, galeri, karakter, reguPembina] = await Promise.all([
+      checkSheet('LANDING_IDENTITAS'),
+      checkSheet('LANDING_GALERI'),
+      checkSheet('LANDING_KARAKTER'),
+      checkSheet('LANDING_REGU_PEMBINA'),
+    ]);
+
+    return {
+      identitas,
+      galeri,
+      karakter,
+      reguPembina,
+      allPresent: identitas && galeri && karakter && reguPembina,
+    };
+  }
+
+  /**
+   * Mengirim data Landing Page 4 sub-tab secara spesifik ke Google Spreadsheet
+   */
+  static async pushLandingContent(webAppUrl: string, content: LandingPageContent, spreadsheetId?: string): Promise<GasApiResponse> {
+    const targetSpreadsheetId = spreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+    const sheetsPayload = convertLandingContentToSheetsPayload(content);
+    const payload = {
+      spreadsheetId: targetSpreadsheetId,
+      landingContent: content,
+      ...sheetsPayload,
+    };
+
+    const res = await this.requestGas(webAppUrl, 'SAVE_LANDING_CONTENT', payload, 'POST', 30000);
+    if (res && res.success === false) {
+      const msg = String(res.message || res.error || '').toLowerCase();
+      if (msg.includes('tidak dikenali') || msg.includes('not found') || msg.includes('unknown action')) {
+        throw new Error(
+          'Web App Apps Script di Google masih versi lama (belum mengenali aksi SAVE_LANDING_CONTENT). Silakan perbarui versi deployment di Apps Script (Deploy > Manage deployments > New version).'
+        );
+      }
+      throw new Error(res.message || 'Gagal menyimpan konten Landing Page ke Google Spreadsheet.');
+    }
+    return res;
+  }
+
+  /**
+   * Menginisialisasi pembuatan 4 Sheet Landing Page di Google Spreadsheet
+   */
+  static async setupLandingSheets(webAppUrl: string, content: LandingPageContent, spreadsheetId?: string): Promise<GasApiResponse> {
+    const trimmedUrl = (webAppUrl || '').trim();
+    const targetSpreadsheetId = spreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+
+    // Explicitly detect if still pointing to default legacy Web App URL
+    if (trimmedUrl.includes('AKfycby-8H2ZkmqDGumaaYQQmOgdTMdC2n_C0sWmZ22VHHONSy3S0CA-2UCCmzDnPxgrob2f')) {
+      const err: any = new Error(
+        'Aplikasi masih menggunakan URL Web App bawaan (lama) yang belum mengenali 4 sheet landing page. Silakan buat "Penerapan Baru (New deployment)" di Apps Script spreadsheet Anda, lalu tempelkan URL Web App baru Anda ke kolom yang tersedia.'
+      );
+      err.isDefaultUrl = true;
+      err.isOutdatedDeployment = true;
+      throw err;
+    }
+
+    const sheetsPayload = convertLandingContentToSheetsPayload(content);
+    const payload = {
+      spreadsheetId: targetSpreadsheetId,
+      landingContent: content,
+      ...sheetsPayload,
+    };
+
+    const res = await this.requestGas(trimmedUrl, 'SETUP_LANDING_SHEETS', payload, 'POST', 30000);
+    
+    // Check if remote Web App rejected the action
+    if (!res || res.success === false) {
+      const msg = String(res?.message || res?.error || '').toLowerCase();
+      if (msg.includes('tidak dikenali') || msg.includes('not found') || msg.includes('unknown action')) {
+        const error: any = new Error(
+          'Web App Google Apps Script masih berjalan pada versi deployment lama (belum mengenali SETUP_LANDING_SHEETS). Silakan buka spreadsheet Anda -> Ekstensi -> Apps Script, lalu deploy ulang sebagai "Penerapan Baru (New deployment)" dengan akses "Siapa saja (Anyone)", lalu tempelkan URL barunya di sini.'
+        );
+        error.isOutdatedDeployment = true;
+        throw error;
+      }
+      throw new Error(res?.message || 'Gagal menginisialisasi 4 sheet di Google Spreadsheet.');
+    }
+
+    return res;
   }
 
   /**
@@ -1259,7 +1770,12 @@ export class GasService {
   /**
    * Menyimpan entitas spesifik ke Google Spreadsheet secara terarah
    */
-  static async pushEntity(webAppUrl: string, action: string, data: unknown): Promise<GasApiResponse> {
-    return await this.requestGas(webAppUrl, action, data, 'POST');
+  static async pushEntity(webAppUrl: string, action: string, data: unknown, spreadsheetId?: string): Promise<GasApiResponse> {
+    const targetSpreadsheetId = spreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+    let payload = data;
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      payload = { ...(data as object), spreadsheetId: targetSpreadsheetId };
+    }
+    return await this.requestGas(webAppUrl, action, payload, 'POST');
   }
 }

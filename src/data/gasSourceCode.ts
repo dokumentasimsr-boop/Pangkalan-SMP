@@ -18,8 +18,27 @@ export const gasFiles: GASFile[] = [
  * Jalankan fungsi "setupEntireDatabase()" satu kali untuk membuat seluruh sheet dan formatnya.
  */
 
-function setupEntireDatabase() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+var DEFAULT_SPREADSHEET_ID = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+
+function getTargetSpreadsheet(payload) {
+  var id = (payload && (payload.spreadsheetId || payload.targetSpreadsheetId)) ? (payload.spreadsheetId || payload.targetSpreadsheetId) : DEFAULT_SPREADSHEET_ID;
+  if (id) {
+    try {
+      var ss = SpreadsheetApp.openById(id);
+      if (ss) return ss;
+    } catch (e) {
+      Logger.log('Tidak dapat openById(' + id + '): ' + e.message);
+    }
+  }
+  try {
+    var active = SpreadsheetApp.getActiveSpreadsheet();
+    if (active) return active;
+  } catch (e) {}
+  throw new Error('Spreadsheet dengan ID ' + id + ' tidak dapat diakses.');
+}
+
+function setupEntireDatabase(payload) {
+  const ss = getTargetSpreadsheet(payload);
   
   const sheetsDef = [
     {
@@ -128,6 +147,84 @@ function setupEntireDatabase() {
     {
       name: "LOG_AKTIVITAS",
       headers: ["ID_Log", "Waktu", "User", "Role", "Modul", "Aktivitas", "ID_Data", "Keterangan"]
+    },
+    {
+      name: "LANDING_IDENTITAS",
+      headers: ["Parameter", "Nilai", "Kategori", "Keterangan"],
+      data: [
+        ["NAMA_PANGKALAN", "Pangkalan SMP IT Albashiroh Turen", "Identitas", "Nama pangkalan resmi Gugus Depan"],
+        ["NAMA_SEKOLAH", "SMP IT Albashiroh", "Identitas", "Nama lembaga sekolah induk"],
+        ["NOMOR_GUDEP_PA", "15.089", "Gugus Depan", "Nomor Gudep Satuan Putra"],
+        ["NOMOR_GUDEP_PI", "15.090", "Gugus Depan", "Nomor Gudep Satuan Putri"],
+        ["KWARRAN", "Turen", "Kwartir", "Kwartir Ranting"],
+        ["KWARCAB", "Kabupaten Malang", "Kwartir", "Kwartir Cabang"],
+        ["KWARDA", "Jawa Timur", "Kwartir", "Kwartir Daerah"],
+        ["ALAMAT", "Jl. Panglima Sudirman No. 45, Turen, Kabupaten Malang, Jawa Timur", "Kontak", "Alamat lengkap pangkalan"],
+        ["TELEPON", "(0341) 824555", "Kontak", "Nomor telepon pangkalan"],
+        ["EMAIL", "pramuka.albashiroh@gmail.com", "Kontak", "Email resmi pangkalan"],
+        ["WEBSITE", "https://smpitalbashiroh.sch.id", "Kontak", "Website portal resmi"],
+        ["LOGO_PANGKALAN_URL", "", "Media", "URL logo pangkalan / gugus depan"],
+        ["HERO_TAGLINE", "GERAKAN PRAMUKA SIT • GUGUS DEPAN KAB. MALANG", "Hero Banner", "Sub-judul motto di hero banner"],
+        ["HERO_TITLE", "Pramuka Penggalang SMP IT Albashiroh Turen", "Hero Banner", "Judul utama hero landing page"],
+        ["HERO_DESCRIPTION", "Membina generasi muslim tangguh, mandiri, disiplin, berakhlak mulia, dan siap memimpin masa depan bangsa.", "Hero Banner", "Deskripsi pengantar pangkalan"],
+        ["HERO_IMAGE_URL", "https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1200&q=80", "Hero Banner", "URL gambar latar hero banner"],
+        ["BADGE_AKBAR_TITLE", "KEMAH AKBAR 2026", "Hero Badge", "Judul badge kegiatan akbar"],
+        ["BADGE_AKBAR_SUB", "Bumi Perkemahan Coban Rondo", "Hero Badge", "Lokasi kegiatan akbar"],
+        ["BADGE_SKU_TITLE", "98% Tuntas SKU", "Hero Badge", "Judul badge pencapaian SKU"],
+        ["BADGE_SKU_SUB", "Ramu • Rakit • Terap", "Hero Badge", "Tingkat SKU di hero banner"],
+        ["KWARDA_TEXT", "Kwarran Turen - Kwarcab Kab. Malang - Kwarda Jatim", "Hero Banner", "Teks info kwarran-kwarcab-kwarda"]
+      ]
+    },
+    {
+      name: "LANDING_GALERI",
+      headers: ["ID_Galeri", "Judul_Liputan", "Kategori", "Nama_Kegiatan", "Deskripsi", "URL_Foto", "Sasaran", "Frekuensi", "Tag_Warna", "Sorotan_Highlights"],
+      data: [
+        ["KEG-01", "KEMAH BAKTI PENGGALANG SIT", "Perkemahan", "Kemah Bakti Penggalang", "Perkemahan tahunan di Coban Rondo mengasah kemandirian, ibadah berjamaah, tali-temali, dan survival santri.", "https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=800&q=80", "Seluruh Santri", "Tahunan", "amber", "Lokasi: Coban Rondo | Peserta: 180 Santri | Pendamping: 12 Pembina"],
+        ["KEG-02", "PENJELAJAHAN & SURVIVAL ISLAMI", "Jelajah Alam", "Wide Game & Tracking", "Uji keterampilan navigasi kompas, semapur, morse, dan tadabbur alam menyusuri lembah dan bukit Turen.", "https://images.unsplash.com/photo-1478131143081-80f7f84ca84d?auto=format&fit=crop&w=800&q=80", "Penggalang Rakit & Terap", "Semesteran", "emerald", "Rute: 8 KM | Pos SKU: 6 Pos Uji | Nilai: Ukhuwah & Ketangkasan"],
+        ["KEG-03", "PELANTIKAN TINGKAT RAMU & RAKIT", "Pelantikan SKU", "Upacara Pelantikan Kenaikan Tingkat", "Prosesi khidmat penyematan tanda tingkat Ramu, Rakit, dan Terap di hadapan Majelis Pembimbing Gugus Depan.", "https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1?auto=format&fit=crop&w=800&q=80", "Santri Lulus Ujian SKU", "Tiap Triwulan", "blue", "Penyemat: Ka Mabigus | Lulusan: 45 Penggalang | Target: 100% SKU"]
+      ]
+    },
+    {
+      name: "LANDING_KARAKTER",
+      headers: ["Kategori_Kode", "Nomor_Urut", "Istilah_Atau_Judul", "Arti_Terjemahan", "Penjelasan_Deskripsi", "Ikon"],
+      data: [
+        ["TRISATYA", 1, "Kewajiban kepada Tuhan & NKRI", "Menjalankan kewajibanku terhadap Tuhan Yang Maha Esa, Negara Kesatuan Republik Indonesia dan mengamalkan Pancasila", "Dasar pengabdian spiritual dan cinta tanah air.", "Award"],
+        ["TRISATYA", 2, "Menolong Sesama & Membangun Bangsa", "Menolong sesama hidup dan ikut serta membangun masyarakat", "Kepedulian sosial kemasyarakatan.", "Award"],
+        ["TRISATYA", 3, "Menepati Dasa Darma", "Menepati Dasa Darma", "Komitmen mematuhi 10 kebajikan utama pramuka.", "Award"],
+        ["DASADARMA", 1, "Taqwa", "Taqwa kepada Tuhan Yang Maha Esa", "Menjalankan perintah dan menjauhi larangan-Nya.", "Star"],
+        ["DASADARMA", 2, "Cinta Alam", "Cinta alam dan kasih sayang sesama manusia", "Menjaga kelestarian lingkungan dan berempati.", "Star"],
+        ["DASADARMA", 3, "Patriot Santun", "Patriot yang sopan dan kesatria", "Berjiwa kesatria, membela kebenaran, tutur kata santun.", "Star"],
+        ["DASADARMA", 4, "Patuh & Bermusyawarah", "Patuh dan suka bermusyawarah", "Menaati aturan pangkalan dan mengutamakan mufakat.", "Star"],
+        ["DASADARMA", 5, "Rela Menolong", "Rela menolong dan tabah", "Siap membantu siapa pun tanpa pamrih dan tabah.", "Star"],
+        ["DASADARMA", 6, "Rajin & Gembira", "Rajin, terampil, dan gembira", "Pantang mengeluh, giat belajar, selalu bersemangat.", "Star"],
+        ["DASADARMA", 7, "Hemat & Cermat", "Hemat, cermat, dan bersahaja", "Tidak boros, teliti mengelola barang dan waktu.", "Star"],
+        ["DASADARMA", 8, "Disiplin & Berani", "Disiplin, berani, dan setia", "Tepat waktu, berani karena benar, setia kawan.", "Star"],
+        ["DASADARMA", 9, "Bertanggung Jawab", "Bertanggung jawab dan dapat dipercaya", "Amanah mengemban tugas kepramukaan dan regu.", "Star"],
+        ["DASADARMA", 10, "Suci Pikiran", "Suci dalam pikiran, perkataan, dan perbuatan", "Menjaga hati, lisan dari dusta, dan beramal shalih.", "Star"],
+        ["KARAKTER_SIT", 1, "Salimul Aqidah", "Aqidah yang Bersih", "Memiliki keyakinan tauhid yang murni, terbebas dari syirik dan khurafat.", "Shield"],
+        ["KARAKTER_SIT", 2, "Shahihul Ibadah", "Ibadah yang Benar", "Menjalankan ibadah shalat fardhu dan sunnah sesuai tuntunan Rasulullah SAW.", "HeartHandshake"],
+        ["KARAKTER_SIT", 3, "Matinul Khuluq", "Akhlak yang Kokoh", "Berakhlak mulia, berbakti kepada orang tua dan guru, serta jujur.", "Sparkles"],
+        ["KARAKTER_SIT", 4, "Qowiyyul Jismi", "Jasmani yang Kuat", "Menjaga kesehatan fisik, bugar, tangkas dan siap menghadapi rintangan alam.", "Dumbbell"],
+        ["KARAKTER_SIT", 5, "Qadirun 'Alal Kasbi", "Mandiri dan Berani", "Mampu mengurus diri sendiri, berjiwa kewirausahaan, dan mandiri berkemah.", "Compass"],
+        ["KARAKTER_SIT", 6, "Nafi'un Lighairihi", "Cinta Lingkungan & Sesama", "Bermanfaat bagi lingkungan, peduli kebersihan dan aktif berbakti sosial.", "Trees"],
+        ["KARAKTER_SIT", 7, "Mujahidun Linafsihi", "Tanggap Bencana & Rela Berkorban", "Siap siaga dalam kebencanaan dan bersungguh-sungguh dalam kebaikan.", "Flame"]
+      ]
+    },
+    {
+      name: "LANDING_REGU_PEMBINA",
+      headers: ["Tipe_Data", "ID", "Nama_Lengkap_Atau_Regu", "Gender", "Gelar_Atau_Pinru", "Jabatan_Atau_Anggota", "Kontak_Atau_Slogan", "Email_Atau_Emoji", "URL_Foto_Atau_Lambang", "Pesan_Motivasi"],
+      data: [
+        ["PEMBINA", "PEM-01", "Kak Ainul Yaqin, S.Pd, LG", "Pa", "Pembina Mahir Penggalang (KML)", "Ketua Gugus Depan Putra", "0812-3456-7890", "ainul.yaqin@pramuka.sch.id", "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80", "Pramuka SIT adalah wadah mencetak generasi rabbani yang tangguh, mandiri, dan berakhlak Qurani."],
+        ["PEMBINA", "PEM-02", "Kak Itsna Nuril Aini, S.Pd", "Pi", "Pembina Mahir Penggalang (KMD)", "Ketua Gugus Depan Putri", "0813-9876-5432", "itsna.nuril@pramuka.sch.id", "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80", "Keanggunan akhlak dan ketangguhan kepanduan adalah mahkota setiap pramuka putri."],
+        ["REGU_PA", "REG-01", "Regu Elang", "Pa", "Ahmad Fauzi", "8", "Terbang Tinggi Menembus Batas, Tangguh Pantang Menyerah", "🦅", "", ""],
+        ["REGU_PA", "REG-02", "Regu Rajawali", "Pa", "Muhammad Ridho", "8", "Mata Tajam Pikiran Jernih, Siap Mengabdi untuk Negeri", "🦅", "", ""],
+        ["REGU_PA", "REG-03", "Regu Garuda", "Pa", "Fikri Maulana", "8", "Gagah Perkasa Berakhlak Mulia", "🦅", "", ""],
+        ["REGU_PA", "REG-04", "Regu Harimau", "Pa", "Rizky Firmansyah", "8", "Berani Karena Benar, Tak Gentar Melangkah Maju", "🐯", "", ""],
+        ["REGU_PI", "REG-05", "Regu Melati", "Pi", "Aisyah Zahra", "8", "Harum Budi Pekerti, Anggun dalam Bersikap", "🌸", "", ""],
+        ["REGU_PI", "REG-06", "Regu Mawar", "Pi", "Fatimah Azzahra", "8", "Indah Menawan Berduri Kesucian", "🌹", "", ""],
+        ["REGU_PI", "REG-07", "Regu Dahlia", "Pi", "Zhafira Ramadhani", "8", "Cerdas Berprestasi, Santun Berkomunikasi", "🌺", "", ""],
+        ["REGU_PI", "REG-08", "Regu Anggrek", "Pi", "Khadijah Nur", "8", "Tegar Mandiri, Mekar Membawa Maslahat", "🌷", "", ""]
+      ]
     }
   ];
 
@@ -146,7 +243,7 @@ function setupEntireDatabase() {
     headerRange.setHorizontalAlignment("center");
     
     // Auto populate initial data if exists
-    if (def.data && def.data.length > 0) {
+    if (def.data && def.data.length > 0 && sheet.getLastRow() === 1) {
       sheet.getRange(2, 1, def.data.length, def.headers.length).setValues(def.data);
     }
     
@@ -171,6 +268,113 @@ function setupEntireDatabase() {
   }
 
   Logger.log("Database Google Spreadsheet Gugus Depan Pramuka berhasil diinisialisasi!");
+}
+
+/**
+ * Inisialisasi Khusus 4 Sheet Pengaturan Landing Page (1-Klik Jalankan)
+ */
+function setupLandingPageSheets(payload) {
+  const ss = getTargetSpreadsheet(payload);
+  const landingDefs = [
+    {
+      name: "LANDING_IDENTITAS",
+      headers: ["Parameter", "Nilai", "Kategori", "Keterangan"],
+      data: [
+        ["NAMA_PANGKALAN", "Pangkalan SMP IT Albashiroh Turen", "Identitas", "Nama pangkalan resmi Gugus Depan"],
+        ["NAMA_SEKOLAH", "SMP IT Albashiroh", "Identitas", "Nama lembaga sekolah induk"],
+        ["NOMOR_GUDEP_PA", "15.089", "Gugus Depan", "Nomor Gudep Satuan Putra"],
+        ["NOMOR_GUDEP_PI", "15.090", "Gugus Depan", "Nomor Gudep Satuan Putri"],
+        ["KWARRAN", "Turen", "Kwartir", "Kwartir Ranting"],
+        ["KWARCAB", "Kabupaten Malang", "Kwartir", "Kwartir Cabang"],
+        ["KWARDA", "Jawa Timur", "Kwartir", "Kwartir Daerah"],
+        ["ALAMAT", "Jl. Panglima Sudirman No. 45, Turen, Kabupaten Malang, Jawa Timur", "Kontak", "Alamat lengkap pangkalan"],
+        ["TELEPON", "(0341) 824555", "Kontak", "Nomor telepon pangkalan"],
+        ["EMAIL", "pramuka.albashiroh@gmail.com", "Kontak", "Email resmi pangkalan"],
+        ["WEBSITE", "https://smpitalbashiroh.sch.id", "Kontak", "Website portal resmi"],
+        ["LOGO_PANGKALAN_URL", "", "Media", "URL logo pangkalan / gugus depan"],
+        ["HERO_TAGLINE", "GERAKAN PRAMUKA SIT • GUGUS DEPAN KAB. MALANG", "Hero Banner", "Sub-judul motto di hero banner"],
+        ["HERO_TITLE", "Pramuka Penggalang SMP IT Albashiroh Turen", "Hero Banner", "Judul utama hero landing page"],
+        ["HERO_DESCRIPTION", "Membina generasi muslim tangguh, mandiri, disiplin, berakhlak mulia, dan siap memimpin masa depan bangsa.", "Hero Banner", "Deskripsi pengantar pangkalan"],
+        ["HERO_IMAGE_URL", "https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1200&q=80", "Hero Banner", "URL gambar latar hero banner"],
+        ["BADGE_AKBAR_TITLE", "KEMAH AKBAR 2026", "Hero Badge", "Judul badge kegiatan akbar"],
+        ["BADGE_AKBAR_SUB", "Bumi Perkemahan Coban Rondo", "Hero Badge", "Lokasi kegiatan akbar"],
+        ["BADGE_SKU_TITLE", "98% Tuntas SKU", "Hero Badge", "Judul badge pencapaian SKU"],
+        ["BADGE_SKU_SUB", "Ramu • Rakit • Terap", "Hero Badge", "Tingkat SKU di hero banner"],
+        ["KWARDA_TEXT", "Kwarran Turen - Kwarcab Kab. Malang - Kwarda Jatim", "Hero Banner", "Teks info kwarran-kwarcab-kwarda"]
+      ]
+    },
+    {
+      name: "LANDING_GALERI",
+      headers: ["ID_Galeri", "Judul_Liputan", "Kategori", "Nama_Kegiatan", "Deskripsi", "URL_Foto", "Sasaran", "Frekuensi", "Tag_Warna", "Sorotan_Highlights"],
+      data: [
+        ["KEG-01", "KEMAH BAKTI PENGGALANG SIT", "Perkemahan", "Kemah Bakti Penggalang", "Perkemahan tahunan di Coban Rondo mengasah kemandirian, ibadah berjamaah, tali-temali, dan survival santri.", "https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=800&q=80", "Seluruh Santri", "Tahunan", "amber", "Lokasi: Coban Rondo | Peserta: 180 Santri | Pendamping: 12 Pembina"],
+        ["KEG-02", "PENJELAJAHAN & SURVIVAL ISLAMI", "Jelajah Alam", "Wide Game & Tracking", "Uji keterampilan navigasi kompas, semapur, morse, dan tadabbur alam menyusuri lembah dan bukit Turen.", "https://images.unsplash.com/photo-1478131143081-80f7f84ca84d?auto=format&fit=crop&w=800&q=80", "Penggalang Rakit & Terap", "Semesteran", "emerald", "Rute: 8 KM | Pos SKU: 6 Pos Uji | Nilai: Ukhuwah & Ketangkasan"],
+        ["KEG-03", "PELANTIKAN TINGKAT RAMU & RAKIT", "Pelantikan SKU", "Upacara Pelantikan Kenaikan Tingkat", "Prosesi khidmat penyematan tanda tingkat Ramu, Rakit, dan Terap di hadapan Majelis Pembimbing Gugus Depan.", "https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1?auto=format&fit=crop&w=800&q=80", "Santri Lulus Ujian SKU", "Tiap Triwulan", "blue", "Penyemat: Ka Mabigus | Lulusan: 45 Penggalang | Target: 100% SKU"]
+      ]
+    },
+    {
+      name: "LANDING_KARAKTER",
+      headers: ["Kategori_Kode", "Nomor_Urut", "Istilah_Atau_Judul", "Arti_Terjemahan", "Penjelasan_Deskripsi", "Ikon"],
+      data: [
+        ["TRISATYA", 1, "Kewajiban kepada Tuhan & NKRI", "Menjalankan kewajibanku terhadap Tuhan Yang Maha Esa, Negara Kesatuan Republik Indonesia dan mengamalkan Pancasila", "Dasar pengabdian spiritual dan cinta tanah air.", "Award"],
+        ["TRISATYA", 2, "Menolong Sesama & Membangun Bangsa", "Menolong sesama hidup dan ikut serta membangun masyarakat", "Kepedulian sosial kemasyarakatan.", "Award"],
+        ["TRISATYA", 3, "Menepati Dasa Darma", "Menepati Dasa Darma", "Komitmen mematuhi 10 kebajikan utama pramuka.", "Award"],
+        ["DASADARMA", 1, "Taqwa", "Taqwa kepada Tuhan Yang Maha Esa", "Menjalankan perintah dan menjauhi larangan-Nya.", "Star"],
+        ["DASADARMA", 2, "Cinta Alam", "Cinta alam dan kasih sayang sesama manusia", "Menjaga kelestarian lingkungan dan berempati.", "Star"],
+        ["DASADARMA", 3, "Patriot Santun", "Patriot yang sopan dan kesatria", "Berjiwa kesatria, membela kebenaran, tutur kata santun.", "Star"],
+        ["DASADARMA", 4, "Patuh & Bermusyawarah", "Patuh dan suka bermusyawarah", "Menaati aturan pangkalan dan mengutamakan mufakat.", "Star"],
+        ["DASADARMA", 5, "Rela Menolong", "Rela menolong dan tabah", "Siap membantu siapa pun tanpa pamrih dan tabah.", "Star"],
+        ["DASADARMA", 6, "Rajin & Gembira", "Rajin, terampil, dan gembira", "Pantang mengeluh, giat belajar, selalu bersemangat.", "Star"],
+        ["DASADARMA", 7, "Hemat & Cermat", "Hemat, cermat, dan bersahaja", "Tidak boros, teliti mengelola barang dan waktu.", "Star"],
+        ["DASADARMA", 8, "Disiplin & Berani", "Disiplin, berani, dan setia", "Tepat waktu, berani karena benar, setia kawan.", "Star"],
+        ["DASADARMA", 9, "Bertanggung Jawab", "Bertanggung jawab dan dapat dipercaya", "Amanah mengemban tugas kepramukaan dan regu.", "Star"],
+        ["DASADARMA", 10, "Suci Pikiran", "Suci dalam pikiran, perkataan, dan perbuatan", "Menjaga hati, lisan dari dusta, dan beramal shalih.", "Star"],
+        ["KARAKTER_SIT", 1, "Salimul Aqidah", "Aqidah yang Bersih", "Memiliki keyakinan tauhid yang murni, terbebas dari syirik dan khurafat.", "Shield"],
+        ["KARAKTER_SIT", 2, "Shahihul Ibadah", "Ibadah yang Benar", "Menjalankan ibadah shalat fardhu dan sunnah sesuai tuntunan Rasulullah SAW.", "HeartHandshake"],
+        ["KARAKTER_SIT", 3, "Matinul Khuluq", "Akhlak yang Kokoh", "Berakhlak mulia, berbakti kepada orang tua dan guru, serta jujur.", "Sparkles"],
+        ["KARAKTER_SIT", 4, "Qowiyyul Jismi", "Jasmani yang Kuat", "Menjaga kesehatan fisik, bugar, tangkas dan siap menghadapi rintangan alam.", "Dumbbell"],
+        ["KARAKTER_SIT", 5, "Qadirun 'Alal Kasbi", "Mandiri dan Berani", "Mampu mengurus diri sendiri, berjiwa kewirausahaan, dan mandiri berkemah.", "Compass"],
+        ["KARAKTER_SIT", 6, "Nafi'un Lighairihi", "Cinta Lingkungan & Sesama", "Bermanfaat bagi lingkungan, peduli kebersihan dan aktif berbakti sosial.", "Trees"],
+        ["KARAKTER_SIT", 7, "Mujahidun Linafsihi", "Tanggap Bencana & Rela Berkorban", "Siap siaga dalam kebencanaan dan bersungguh-sungguh dalam kebaikan.", "Flame"]
+      ]
+    },
+    {
+      name: "LANDING_REGU_PEMBINA",
+      headers: ["Tipe_Data", "ID", "Nama_Lengkap_Atau_Regu", "Gender", "Gelar_Atau_Pinru", "Jabatan_Atau_Anggota", "Kontak_Atau_Slogan", "Email_Atau_Emoji", "URL_Foto_Atau_Lambang", "Pesan_Motivasi"],
+      data: [
+        ["PEMBINA", "PEM-01", "Kak Ainul Yaqin, S.Pd, LG", "Pa", "Pembina Mahir Penggalang (KML)", "Ketua Gugus Depan Putra", "0812-3456-7890", "ainul.yaqin@pramuka.sch.id", "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80", "Pramuka SIT adalah wadah mencetak generasi rabbani yang tangguh, mandiri, dan berakhlak Qurani."],
+        ["PEMBINA", "PEM-02", "Kak Itsna Nuril Aini, S.Pd", "Pi", "Pembina Mahir Penggalang (KMD)", "Ketua Gugus Depan Putri", "0813-9876-5432", "itsna.nuril@pramuka.sch.id", "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80", "Keanggunan akhlak dan ketangguhan kepanduan adalah mahkota setiap pramuka putri."],
+        ["REGU_PA", "REG-01", "Regu Elang", "Pa", "Ahmad Fauzi", "8", "Terbang Tinggi Menembus Batas, Tangguh Pantang Menyerah", "🦅", "", ""],
+        ["REGU_PA", "REG-02", "Regu Rajawali", "Pa", "Muhammad Ridho", "8", "Mata Tajam Pikiran Jernih, Siap Mengabdi untuk Negeri", "🦅", "", ""],
+        ["REGU_PA", "REG-03", "Regu Garuda", "Pa", "Fikri Maulana", "8", "Gagah Perkasa Berakhlak Mulia", "🦅", "", ""],
+        ["REGU_PA", "REG-04", "Regu Harimau", "Pa", "Rizky Firmansyah", "8", "Berani Karena Benar, Tak Gentar Melangkah Maju", "🐯", "", ""],
+        ["REGU_PI", "REG-05", "Regu Melati", "Pi", "Aisyah Zahra", "8", "Harum Budi Pekerti, Anggun dalam Bersikap", "🌸", "", ""],
+        ["REGU_PI", "REG-06", "Regu Mawar", "Pi", "Fatimah Azzahra", "8", "Indah Menawan Berduri Kesucian", "🌹", "", ""],
+        ["REGU_PI", "REG-07", "Regu Dahlia", "Pi", "Zhafira Ramadhani", "8", "Cerdas Berprestasi, Santun Berkomunikasi", "🌺", "", ""],
+        ["REGU_PI", "REG-08", "Regu Anggrek", "Pi", "Khadijah Nur", "8", "Tegar Mandiri, Mekar Membawa Maslahat", "🌷", "", ""]
+      ]
+    }
+  ];
+
+  landingDefs.forEach(def => {
+    let sheet = ss.getSheetByName(def.name);
+    if (!sheet) {
+      sheet = ss.insertSheet(def.name);
+    }
+    const headerRange = sheet.getRange(1, 1, 1, def.headers.length);
+    headerRange.setValues([def.headers]);
+    headerRange.setFontWeight("bold");
+    headerRange.setBackground("#78350f");
+    headerRange.setFontColor("#ffffff");
+    headerRange.setHorizontalAlignment("center");
+    if (def.data && def.data.length > 0 && sheet.getLastRow() === 1) {
+      sheet.getRange(2, 1, def.data.length, def.headers.length).setValues(def.data);
+    }
+    sheet.setFrozenRows(1);
+    sheet.autoResizeColumns(1, def.headers.length);
+  });
+
+  return { success: true, message: '4 Sheet Landing Page (LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA) berhasil dibuat!' };
 }`
   },
   {
@@ -180,7 +384,27 @@ function setupEntireDatabase() {
     code: `/**
  * SISTEM ADMINISTRASI PRAMUKA PENGGALANG
  * Entry point Google Apps Script Web App
+ * Target Spreadsheet ID: 1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4
  */
+
+var DEFAULT_SPREADSHEET_ID = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+
+function getTargetSpreadsheet(payload) {
+  var id = (payload && (payload.spreadsheetId || payload.targetSpreadsheetId)) ? (payload.spreadsheetId || payload.targetSpreadsheetId) : DEFAULT_SPREADSHEET_ID;
+  if (id) {
+    try {
+      var ss = SpreadsheetApp.openById(id);
+      if (ss) return ss;
+    } catch (e) {
+      Logger.log('Tidak dapat openById(' + id + '): ' + e.message);
+    }
+  }
+  try {
+    var active = SpreadsheetApp.getActiveSpreadsheet();
+    if (active) return active;
+  } catch (e) {}
+  throw new Error('Spreadsheet dengan ID ' + id + ' tidak dapat diakses.');
+}
 
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : '';
@@ -192,7 +416,7 @@ function doGet(e) {
     if (action === 'PING' || action === 'ping') {
       data = { success: true, message: 'Server Google Apps Script Aktif', timestamp: new Date() };
     } else if (action === 'GET_CONFIG' || action === 'getConfig' || action === 'CONFIG' || action === 'config') {
-      data = { success: true, config: getConfigData(SpreadsheetApp.getActiveSpreadsheet()) };
+      data = { success: true, config: getConfigData(getTargetSpreadsheet()) };
     } else {
       data = getAllDatabaseData();
     }
@@ -240,17 +464,32 @@ function doPost(e) {
         break;
       case 'GET_ALL_DATA':
       case 'getAllData':
-        result = getAllDatabaseData();
+        result = getAllDatabaseData(payload);
         break;
       case 'GET_CONFIG':
       case 'getConfig':
       case 'CONFIG':
       case 'config':
-        result = { success: true, config: getConfigData(SpreadsheetApp.getActiveSpreadsheet()) };
+        result = { success: true, config: getConfigData(getTargetSpreadsheet(payload)) };
         break;
       case 'SAVE_CONFIG':
       case 'saveConfig':
         result = saveConfigData(payload);
+        break;
+      case 'SETUP_LANDING_SHEETS':
+      case 'setupLandingSheets':
+        result = setupLandingPageSheets(payload);
+        if (payload && (payload.landingContent || payload.landingIdentitas)) {
+          saveLandingContentData(payload.landingContent || payload, payload);
+        }
+        break;
+      case 'SETUP_ALL_SHEETS':
+      case 'setupAllSheets':
+        result = setupEntireDatabase(payload);
+        break;
+      case 'SAVE_LANDING_CONTENT':
+      case 'saveLandingContent':
+        result = saveLandingContentData(payload, payload);
         break;
       case 'SYNC_ALL':
       case 'syncAll':
@@ -289,11 +528,11 @@ function doPost(e) {
     description: 'Modul Abstraksi Database Google Sheets (CRUD, Batch Read/Write, Auto-ID, ACID Lock)',
     code: `/**
  * Modul Database Google Apps Script
- * Operasi Baca/Tulis 23 Sheet Google Spreadsheet Otomatis & Fleksibel
+ * Operasi Baca/Tulis 23+ Sheet Google Spreadsheet Otomatis & Fleksibel
  */
 
-function getAllDatabaseData() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+function getAllDatabaseData(payload) {
+  var ss = getTargetSpreadsheet(payload);
   
   return {
     success: true,
@@ -314,7 +553,11 @@ function getAllDatabaseData() {
     keuangan: getSheetObjects(ss, 'KEUANGAN'),
     prestasi: getSheetObjects(ss, 'PRESTASI'),
     dokumentasi: getSheetObjects(ss, 'DOKUMENTASI'),
-    surat: getSheetObjects(ss, 'SURAT')
+    surat: getSheetObjects(ss, 'SURAT'),
+    landingIdentitas: getSheetObjects(ss, 'LANDING_IDENTITAS'),
+    landingGaleri: getSheetObjects(ss, 'LANDING_GALERI'),
+    landingKarakter: getSheetObjects(ss, 'LANDING_KARAKTER'),
+    landingReguPembina: getSheetObjects(ss, 'LANDING_REGU_PEMBINA')
   };
 }
 
@@ -488,7 +731,7 @@ function writeSheetRows(ss, sheetName, headers, list, mapFn) {
 }
 
 function syncAllDatabase(payload) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = getTargetSpreadsheet(payload);
   var counts = {};
   
   if (payload.config) counts.config = saveConfigData(payload.config).count;
@@ -508,6 +751,11 @@ function syncAllDatabase(payload) {
   if (payload.dokumentasi) counts.dokumentasi = saveDokumentasiData(payload.dokumentasi).count;
   if (payload.suratMenyurat || payload.surat) counts.surat = saveSuratData(payload.suratMenyurat || payload.surat).count;
   if (payload.users) counts.users = saveUsersData(payload.users).count;
+  if (payload.landingIdentitas) counts.landingIdentitas = saveLandingIdentitasRows(payload.landingIdentitas).count;
+  if (payload.landingGaleri) counts.landingGaleri = saveLandingGaleriData(payload.landingGaleri).count;
+  if (payload.landingKarakter) counts.landingKarakter = saveLandingKarakterData(payload.landingKarakter).count;
+  if (payload.landingReguPembina) counts.landingReguPembina = saveLandingReguPembinaData(payload.landingReguPembina).count;
+  if (payload.landingContent) counts.landingContent = saveLandingContentData(payload.landingContent).count;
   
   return { success: true, message: 'Seluruh database berhasil disinkronkan & disimpan ke Google Spreadsheet', counts: counts };
 }
@@ -729,9 +977,186 @@ function saveConfigData(cfg) {
   });
 }
 
+function saveLandingIdentitasRows(rows) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var headers = ['Parameter', 'Nilai', 'Kategori', 'Keterangan'];
+  if (!Array.isArray(rows) || rows.length === 0) return { success: true, count: 0 };
+  return writeSheetRows(ss, 'LANDING_IDENTITAS', headers, rows, function(r) {
+    return [
+      r.Parameter || r.parameter || r.Key || r.key || '',
+      r.Nilai !== undefined ? r.Nilai : (r.nilai !== undefined ? r.nilai : (r.Value !== undefined ? r.Value : '')),
+      r.Kategori || r.kategori || 'Identitas',
+      r.Keterangan || r.keterangan || ''
+    ];
+  });
+}
+
+function saveLandingGaleriData(list) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var headers = ['ID_Galeri', 'Judul_Liputan', 'Kategori', 'Nama_Kegiatan', 'Deskripsi', 'URL_Foto', 'Sasaran', 'Frekuensi', 'Tag_Warna', 'Sorotan_Highlights'];
+  if (!Array.isArray(list) || list.length === 0) return { success: true, count: 0 };
+  return writeSheetRows(ss, 'LANDING_GALERI', headers, list, function(g) {
+    var highlightsStr = Array.isArray(g.poinHighlights) ? g.poinHighlights.join(' | ') : (g.poinHighlights || g.Sorotan_Highlights || '');
+    return [
+      g.id || g.ID_Galeri || '',
+      g.judul || g.Judul_Liputan || '',
+      g.kategori || g.Kategori || '',
+      g.namaKegiatan || g.Nama_Kegiatan || '',
+      g.deskripsi || g.Deskripsi || '',
+      g.imageUrl || g.URL_Foto || '',
+      g.sasaran || g.Sasaran || '',
+      g.frekuensi || g.Frekuensi || '',
+      g.tagWarna || g.Tag_Warna || 'amber',
+      highlightsStr
+    ];
+  });
+}
+
+function saveLandingKarakterData(karakterData) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var headers = ['Kategori_Kode', 'Nomor_Urut', 'Istilah_Atau_Judul', 'Arti_Terjemahan', 'Penjelasan_Deskripsi', 'Ikon'];
+  if (!karakterData) return { success: true, count: 0 };
+  
+  if (Array.isArray(karakterData)) {
+    return writeSheetRows(ss, 'LANDING_KARAKTER', headers, karakterData, function(k) {
+      return [
+        k.Kategori_Kode || k.kategori || '',
+        k.Nomor_Urut || k.nomor || 1,
+        k.Istilah_Atau_Judul || k.judul || '',
+        k.Arti_Terjemahan || k.arti || '',
+        k.Penjelasan_Deskripsi || k.deskripsi || '',
+        k.Ikon || k.icon || ''
+      ];
+    });
+  }
+
+  var rows = [];
+  if (Array.isArray(karakterData.triSatyaPoin)) {
+    karakterData.triSatyaPoin.forEach(function(p, idx) {
+      rows.push(['TRISATYA', idx + 1, 'Poin ' + (idx + 1), p, p, 'Award']);
+    });
+  }
+  if (Array.isArray(karakterData.dasaDarmaItems)) {
+    karakterData.dasaDarmaItems.forEach(function(d, idx) {
+      rows.push(['DASADARMA', idx + 1, 'Darma ' + (idx + 1), d, d, 'Star']);
+    });
+  }
+  if (Array.isArray(karakterData.karakterSITItems)) {
+    karakterData.karakterSITItems.forEach(function(sit, idx) {
+      rows.push([
+        'KARAKTER_SIT',
+        sit.nomor || (idx + 1),
+        sit.istilahArab || '',
+        sit.arti || '',
+        sit.keterangan || '',
+        sit.id || 'Karakter'
+      ]);
+    });
+  }
+
+  return writeSheetRows(ss, 'LANDING_KARAKTER', headers, rows, function(r) { return r; });
+}
+
+function saveLandingReguPembinaData(reguPembinaData) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var headers = ['Tipe_Data', 'ID', 'Nama_Lengkap_Atau_Regu', 'Gender', 'Gelar_Atau_Pinru', 'Jabatan_Atau_Anggota', 'Kontak_Atau_Slogan', 'Email_Atau_Emoji', 'URL_Foto_Atau_Lambang', 'Pesan_Motivasi'];
+  if (!reguPembinaData) return { success: true, count: 0 };
+
+  if (Array.isArray(reguPembinaData)) {
+    return writeSheetRows(ss, 'LANDING_REGU_PEMBINA', headers, reguPembinaData, function(rp) {
+      return [
+        rp.Tipe_Data || rp.tipe || 'PEMBINA',
+        rp.ID || rp.id || '',
+        rp.Nama_Lengkap_Atau_Regu || rp.nama || '',
+        rp.Gender || rp.gender || 'Pa',
+        rp.Gelar_Atau_Pinru || rp.gelar || rp.pinru || '',
+        rp.Jabatan_Atau_Anggota || rp.jabatan || rp.jumlahAnggota || '',
+        rp.Kontak_Atau_Slogan || rp.kontak || rp.slogan || '',
+        rp.Email_Atau_Emoji || rp.email || rp.emoji || '',
+        rp.URL_Foto_Atau_Lambang || rp.fotoUrl || rp.lambangUrl || '',
+        rp.Pesan_Motivasi || rp.pesanMotivasi || ''
+      ];
+    });
+  }
+
+  var rows = [];
+  if (Array.isArray(reguPembinaData.pembinaList)) {
+    reguPembinaData.pembinaList.forEach(function(p) {
+      rows.push([
+        'PEMBINA', p.id || '', p.nama || '', p.gender || 'Pa', p.gelar || '',
+        p.jabatan || '', p.kontak || '', p.email || '', p.fotoUrl || '', p.pesanMotivasi || ''
+      ]);
+    });
+  }
+  if (Array.isArray(reguPembinaData.reguPutra)) {
+    reguPembinaData.reguPutra.forEach(function(r) {
+      rows.push([
+        'REGU_PA', r.id || '', r.nama || '', 'Pa', r.pinru || '',
+        String(r.jumlahAnggota || 8), r.semboyan || '', r.iconEmoji || '🦅', r.lambangUrl || '', ''
+      ]);
+    });
+  }
+  if (Array.isArray(reguPembinaData.reguPutri)) {
+    reguPembinaData.reguPutri.forEach(function(r) {
+      rows.push([
+        'REGU_PI', r.id || '', r.nama || '', 'Pi', r.pinru || '',
+        String(r.jumlahAnggota || 8), r.semboyan || '', r.iconEmoji || '🌸', r.lambangUrl || '', ''
+      ]);
+    });
+  }
+
+  return writeSheetRows(ss, 'LANDING_REGU_PEMBINA', headers, rows, function(r) { return r; });
+}
+
+function saveLandingContentData(content) {
+  if (!content || typeof content !== 'object') return { success: true, count: 0 };
+  var total = 0;
+  if (content.identitas || content.landingIdentitas) {
+    total += saveLandingIdentitasRows(content.landingIdentitas || convertIdentitasToRows(content.identitas)).count;
+  }
+  if (content.galeriKegiatan || content.landingGaleri) {
+    total += saveLandingGaleriData(content.landingGaleri || content.galeriKegiatan).count;
+  }
+  if (content.kodeKehormatan || content.landingKarakter) {
+    total += saveLandingKarakterData(content.landingKarakter || content.kodeKehormatan).count;
+  }
+  if (content.reguDanPembina || content.landingReguPembina) {
+    total += saveLandingReguPembinaData(content.landingReguPembina || content.reguDanPembina).count;
+  }
+  return { success: true, count: total };
+}
+
+function convertIdentitasToRows(identitas) {
+  if (!identitas) return [];
+  var hero = identitas.hero || {};
+  return [
+    { Parameter: 'NAMA_PANGKALAN', Nilai: identitas.namaPangkalan || '', Kategori: 'Identitas', Keterangan: 'Nama pangkalan resmi Gugus Depan' },
+    { Parameter: 'NAMA_SEKOLAH', Nilai: identitas.namaSekolah || '', Kategori: 'Identitas', Keterangan: 'Nama lembaga sekolah induk' },
+    { Parameter: 'NOMOR_GUDEP_PA', Nilai: identitas.nomorGudepPutra || '', Kategori: 'Gugus Depan', Keterangan: 'Nomor Gudep Satuan Putra' },
+    { Parameter: 'NOMOR_GUDEP_PI', Nilai: identitas.nomorGudepPutri || '', Kategori: 'Gugus Depan', Keterangan: 'Nomor Gudep Satuan Putri' },
+    { Parameter: 'KWARRAN', Nilai: identitas.kwarran || '', Kategori: 'Kwartir', Keterangan: 'Kwartir Ranting' },
+    { Parameter: 'KWARCAB', Nilai: identitas.kwarcab || '', Kategori: 'Kwartir', Keterangan: 'Kwartir Cabang' },
+    { Parameter: 'KWARDA', Nilai: identitas.kwarda || '', Kategori: 'Kwartir', Keterangan: 'Kwartir Daerah' },
+    { Parameter: 'ALAMAT', Nilai: identitas.alamat || '', Kategori: 'Kontak', Keterangan: 'Alamat lengkap pangkalan' },
+    { Parameter: 'TELEPON', Nilai: identitas.telepon || '', Kategori: 'Kontak', Keterangan: 'Nomor telepon pangkalan' },
+    { Parameter: 'EMAIL', Nilai: identitas.email || '', Kategori: 'Kontak', Keterangan: 'Email resmi pangkalan' },
+    { Parameter: 'WEBSITE', Nilai: identitas.website || '', Kategori: 'Kontak', Keterangan: 'Website resmi pangkalan / sekolah' },
+    { Parameter: 'LOGO_PANGKALAN_URL', Nilai: identitas.logoPangkalanUrl || '', Kategori: 'Media', Keterangan: 'URL logo pangkalan / gugus depan' },
+    { Parameter: 'HERO_TAGLINE', Nilai: hero.tagline || '', Kategori: 'Hero Banner', Keterangan: 'Sub-judul di atas judul hero' },
+    { Parameter: 'HERO_TITLE', Nilai: hero.title || '', Kategori: 'Hero Banner', Keterangan: 'Judul utama hero section landing page' },
+    { Parameter: 'HERO_DESCRIPTION', Nilai: hero.description || '', Kategori: 'Hero Banner', Keterangan: 'Deskripsi singkat di banner utama' },
+    { Parameter: 'HERO_IMAGE_URL', Nilai: hero.heroImageUrl || '', Kategori: 'Hero Banner', Keterangan: 'URL foto utama background hero banner' },
+    { Parameter: 'BADGE_AKBAR_TITLE', Nilai: hero.badgeAkbarTitle || '', Kategori: 'Hero Badge', Keterangan: 'Judul badge akbar di hero' },
+    { Parameter: 'BADGE_AKBAR_SUB', Nilai: hero.badgeAkbarSub || '', Kategori: 'Hero Badge', Keterangan: 'Keterangan badge akbar di hero' },
+    { Parameter: 'BADGE_SKU_TITLE', Nilai: hero.badgeSkuTitle || '', Kategori: 'Hero Badge', Keterangan: 'Judul badge pencapaian SKU di hero' },
+    { Parameter: 'BADGE_SKU_SUB', Nilai: hero.badgeSkuSub || '', Kategori: 'Hero Badge', Keterangan: 'Keterangan badge SKU di hero' },
+    { Parameter: 'KWARDA_TEXT', Nilai: hero.kwardaText || '', Kategori: 'Hero Banner', Keterangan: 'Teks kwarda/kwarcab badge' }
+  ];
+}
+
 const DB = {
-  getSpreadsheet: function() {
-    return SpreadsheetApp.getActiveSpreadsheet();
+  getSpreadsheet: function(payload) {
+    return getTargetSpreadsheet(payload);
   },
 
   getAll: function(sheetName) {

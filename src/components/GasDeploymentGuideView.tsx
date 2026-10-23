@@ -566,7 +566,19 @@ function saveConfigData(cfg) {
  */
 
 function setupInitialSheets() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var targetId = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+  var ss;
+  try {
+    ss = SpreadsheetApp.getActiveSpreadsheet();
+  } catch (e) {}
+  if (!ss) {
+    try {
+      ss = SpreadsheetApp.openById(targetId);
+    } catch (e) {
+      Logger.log('openById error: ' + e.message);
+    }
+  }
+  if (!ss) throw new Error('Spreadsheet tidak dapat diakses!');
   
   var sheetDefinitions = [
     { name: 'CONFIG', headers: ['Key', 'Value', 'Keterangan'] },
@@ -586,7 +598,11 @@ function setupInitialSheets() {
     { name: 'PRESTASI', headers: ['ID', 'NamaKejuaraan', 'CabangLomba', 'Peringkat', 'Tingkat', 'Tahun', 'Tanggal', 'Penyelenggara', 'Delegasi', 'Pembina', 'Keterangan'] },
     { name: 'DOKUMENTASI', headers: ['ID', 'Judul', 'Tanggal', 'Kegiatan', 'Kategori', 'DriveUrl', 'Keterangan'] },
     { name: 'SURAT', headers: ['ID', 'JenisSurat', 'NomorSurat', 'TanggalSurat', 'PengirimTujuan', 'Perihal', 'PJ', 'FileUrl', 'Keterangan'] },
-    { name: 'ACTIVITY_LOG', headers: ['ID', 'Timestamp', 'User', 'Modul', 'Aktivitas', 'TargetID', 'Keterangan'] }
+    { name: 'ACTIVITY_LOG', headers: ['ID', 'Timestamp', 'User', 'Modul', 'Aktivitas', 'TargetID', 'Keterangan'] },
+    { name: 'LANDING_IDENTITAS', headers: ['Parameter', 'Nilai', 'Kategori', 'Keterangan'] },
+    { name: 'LANDING_GALERI', headers: ['ID_Galeri', 'Judul_Liputan', 'Kategori', 'Nama_Kegiatan', 'Deskripsi', 'URL_Foto', 'Sasaran', 'Frekuensi', 'Tag_Warna', 'Sorotan_Highlights'] },
+    { name: 'LANDING_KARAKTER', headers: ['Kategori_Kode', 'Nomor_Urut', 'Istilah_Atau_Judul', 'Arti_Terjemahan', 'Penjelasan_Deskripsi', 'Ikon'] },
+    { name: 'LANDING_REGU_PEMBINA', headers: ['Tipe_Data', 'ID', 'Nama_Lengkap_Atau_Regu', 'Gender', 'Gelar_Atau_Pinru', 'Jabatan_Atau_Anggota', 'Kontak_Atau_Slogan', 'Email_Atau_Emoji', 'URL_Foto_Atau_Lambang', 'Pesan_Motivasi'] }
   ];
   
   sheetDefinitions.forEach(function(def) {
@@ -598,13 +614,48 @@ function setupInitialSheets() {
     // Format Header
     sheet.getRange(1, 1, 1, def.headers.length).setValues([def.headers]);
     sheet.getRange(1, 1, 1, def.headers.length)
-      .setBackground('#1c1917')
+      .setBackground('#78350f')
       .setFontColor('#ffffff')
       .setFontWeight('bold');
     sheet.setFrozenRows(1);
   });
   
-  SpreadsheetApp.getUi().alert('Berhasil menginisialisasi seluruh sheet database Pramuka!');
+  SpreadsheetApp.getUi().alert('Berhasil menginisialisasi seluruh sheet database Pramuka termasuk 4 Sheet Landing Page!');
+}
+
+function setupLandingPageSheets() {
+  var targetId = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+  var ss;
+  try {
+    ss = SpreadsheetApp.getActiveSpreadsheet();
+  } catch (e) {}
+  if (!ss) {
+    try {
+      ss = SpreadsheetApp.openById(targetId);
+    } catch (e) {
+      Logger.log('openById error: ' + e.message);
+    }
+  }
+  if (!ss) throw new Error('Spreadsheet tidak dapat diakses!');
+  var landingDefs = [
+    { name: 'LANDING_IDENTITAS', headers: ['Parameter', 'Nilai', 'Kategori', 'Keterangan'] },
+    { name: 'LANDING_GALERI', headers: ['ID_Galeri', 'Judul_Liputan', 'Kategori', 'Nama_Kegiatan', 'Deskripsi', 'URL_Foto', 'Sasaran', 'Frekuensi', 'Tag_Warna', 'Sorotan_Highlights'] },
+    { name: 'LANDING_KARAKTER', headers: ['Kategori_Kode', 'Nomor_Urut', 'Istilah_Atau_Judul', 'Arti_Terjemahan', 'Penjelasan_Deskripsi', 'Ikon'] },
+    { name: 'LANDING_REGU_PEMBINA', headers: ['Tipe_Data', 'ID', 'Nama_Lengkap_Atau_Regu', 'Gender', 'Gelar_Atau_Pinru', 'Jabatan_Atau_Anggota', 'Kontak_Atau_Slogan', 'Email_Atau_Emoji', 'URL_Foto_Atau_Lambang', 'Pesan_Motivasi'] }
+  ];
+  landingDefs.forEach(function(def) {
+    var sheet = ss.getSheetByName(def.name);
+    if (!sheet) {
+      sheet = ss.insertSheet(def.name);
+    }
+    sheet.getRange(1, 1, 1, def.headers.length).setValues([def.headers]);
+    sheet.getRange(1, 1, 1, def.headers.length)
+      .setBackground('#78350f')
+      .setFontColor('#ffffff')
+      .setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  });
+  SpreadsheetApp.getUi().alert('Berhasil membuat 4 Sheet Landing Page: LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA!');
 }`,
     },
   };

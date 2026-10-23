@@ -50,8 +50,8 @@ export const initialConfig: AppConfig = {
   tahunKegiatan: '2026',
   googleSheetWebAppUrl: DEFAULT_GAS_URL,
   gasWebAppUrl: DEFAULT_GAS_URL,
-  googleSpreadsheetId: '',
-  spreadsheetUrl: '',
+  googleSpreadsheetId: '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4',
+  spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4/edit',
   autoSyncOnStart: true,
   autoSyncOnChange: true,
 };

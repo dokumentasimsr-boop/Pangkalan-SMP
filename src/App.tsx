@@ -52,8 +52,9 @@ import {
   User,
   UserRole,
   LandingPageContent,
+  LandingKegiatanItem,
 } from './types';
-import { defaultLandingContent } from './data/initialLandingData';
+import { defaultLandingContent, heroCampImg } from './data/initialLandingData';
 
 import {
   initialConfig,
@@ -132,6 +133,10 @@ function purgeLegacyDummyData() {
     if (rawConfig) {
       try {
         const parsed = JSON.parse(rawConfig);
+        if (!parsed.googleSpreadsheetId) {
+          parsed.googleSpreadsheetId = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+          parsed.spreadsheetUrl = 'https://docs.google.com/spreadsheets/d/1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4/edit';
+        }
         if (!parsed.gasWebAppUrl || !parsed.gasWebAppUrl.trim() || parsed.gasWebAppUrl.includes('AKfycbx...')) {
           parsed.gasWebAppUrl = DEFAULT_GAS_URL;
           parsed.googleSheetWebAppUrl = DEFAULT_GAS_URL;
@@ -185,11 +190,15 @@ function MainApp() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
+        if (!parsed.googleSpreadsheetId) {
+          parsed.googleSpreadsheetId = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+          parsed.spreadsheetUrl = 'https://docs.google.com/spreadsheets/d/1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4/edit';
+        }
         if (!parsed.gasWebAppUrl || !parsed.gasWebAppUrl.trim() || parsed.gasWebAppUrl.includes('AKfycbx...')) {
           parsed.gasWebAppUrl = DEFAULT_GAS_URL;
           parsed.googleSheetWebAppUrl = DEFAULT_GAS_URL;
-          localStorage.setItem('pramuka_config', JSON.stringify(parsed));
         }
+        localStorage.setItem('pramuka_config', JSON.stringify(parsed));
         return parsed;
       } catch {}
     }
@@ -527,7 +536,143 @@ function MainApp() {
         });
       }
 
-      const msg = `Berhasil menarik ${updatedCount} baris data dan konfigurasi identitas dari Google Spreadsheet!`;
+      // Synchronize pulled spreadsheet data to Landing Page
+      setLandingContent(prev => {
+        const nextIdentitas = {
+          ...prev.identitas,
+          ...(pulled.config ? {
+            namaPangkalan: pulled.config.namaPangkalan || prev.identitas.namaPangkalan,
+            namaSekolah: pulled.config.namaSekolah || prev.identitas.namaSekolah,
+            nomorGudepPutra: pulled.config.nomorGudepPa || pulled.config.nomorGudepPutra || prev.identitas.nomorGudepPutra,
+            nomorGudepPutri: pulled.config.nomorGudepPi || pulled.config.nomorGudepPutri || prev.identitas.nomorGudepPutri,
+            kwarran: pulled.config.kwarran || prev.identitas.kwarran,
+            kwarcab: pulled.config.kwarcab || prev.identitas.kwarcab,
+            kwarda: pulled.config.kwarda || prev.identitas.kwarda,
+            alamat: pulled.config.alamat || prev.identitas.alamat,
+            telepon: pulled.config.telepon || prev.identitas.telepon,
+            email: pulled.config.email || prev.identitas.email,
+            website: pulled.config.website || prev.identitas.website,
+            kaMabigus: pulled.config.kaMabigus || prev.identitas.kaMabigus,
+            kaGudepPa: pulled.config.kaGudepPa || prev.identitas.kaGudepPa,
+            kaGudepPi: pulled.config.kaGudepPi || prev.identitas.kaGudepPi,
+            namaPembinaPutra: pulled.config.namaPembinaPutra || prev.identitas.namaPembinaPutra,
+            namaPembinaPutri: pulled.config.namaPembinaPutri || prev.identitas.namaPembinaPutri,
+            tahunPelajaran: pulled.config.tahunPelajaran || prev.identitas.tahunPelajaran,
+          } : {}),
+        };
+
+        // Sync Pembina & Regu from spreadsheet to Landing Page if available
+        let nextPembinaList = prev.reguDanPembina.pembinaList;
+        if (pulled.pembina && pulled.pembina.length > 0) {
+          nextPembinaList = pulled.pembina.map((p, idx) => {
+            const existing = prev.reguDanPembina.pembinaList.find(x => x.id === p.id || x.nama.toLowerCase().includes(p.nama.toLowerCase()));
+            return {
+              id: p.id || `PEM-${idx + 1}`,
+              nama: `${p.nama}`,
+              gelar: p.gelar || existing?.gelar || 'KMD',
+              jabatan: p.jabatan || existing?.jabatan || 'Pembina Penggalang',
+              gender: (p.jenisKelamin === 'P' ? 'Pi' : 'Pa') as 'Pa' | 'Pi',
+              kontak: p.noHp || existing?.kontak || '',
+              email: p.email || existing?.email || '',
+              fotoUrl: existing?.fotoUrl || '',
+              pesanMotivasi: p.keterangan || existing?.pesanMotivasi || 'Ikhlas Bakti Bina Bangsa Berbudi Bawa Laksana',
+            };
+          });
+        }
+
+        let nextReguPutra = prev.reguDanPembina.reguPutra;
+        let nextReguPutri = prev.reguDanPembina.reguPutri;
+        if (pulled.regu && pulled.regu.length > 0) {
+          const paRegus = pulled.regu.filter(r => r.kategori === 'Putra');
+          const piRegus = pulled.regu.filter(r => r.kategori === 'Putri');
+
+          if (paRegus.length > 0) {
+            nextReguPutra = paRegus.map((r, idx) => {
+              const existing = prev.reguDanPembina.reguPutra.find(x => x.id === r.id || x.nama.toLowerCase() === r.namaRegu.toLowerCase());
+              return {
+                id: r.id || `REG-PA-${idx + 1}`,
+                nama: r.namaRegu.startsWith('Regu') ? r.namaRegu : `Regu ${r.namaRegu}`,
+                gender: 'Pa' as const,
+                pinru: r.pinru || existing?.pinru || 'Pemimpin Regu',
+                jumlahAnggota: r.jumlahAnggota || existing?.jumlahAnggota || 8,
+                semboyan: r.slogan || existing?.semboyan || 'Tangkas, Cerdas, Berakhlak Mulia',
+                iconEmoji: existing?.iconEmoji || '🦅',
+                lambangUrl: existing?.lambangUrl || '',
+              };
+            });
+          }
+
+          if (piRegus.length > 0) {
+            nextReguPutri = piRegus.map((r, idx) => {
+              const existing = prev.reguDanPembina.reguPutri.find(x => x.id === r.id || x.nama.toLowerCase() === r.namaRegu.toLowerCase());
+              return {
+                id: r.id || `REG-PI-${idx + 1}`,
+                nama: r.namaRegu.startsWith('Regu') ? r.namaRegu : `Regu ${r.namaRegu}`,
+                gender: 'Pi' as const,
+                pinru: r.pinru || existing?.pinru || 'Pemimpin Regu',
+                jumlahAnggota: r.jumlahAnggota || existing?.jumlahAnggota || 8,
+                semboyan: r.slogan || existing?.semboyan || 'Anggun, Santun, Tangguh Berprestasi',
+                iconEmoji: existing?.iconEmoji || '🌸',
+                lambangUrl: existing?.lambangUrl || '',
+              };
+            });
+          }
+        }
+
+        const nextReguDanPembina = {
+          ...prev.reguDanPembina,
+          noGudepPutra: pulled.config?.nomorGudepPa || pulled.config?.nomorGudepPutra || prev.reguDanPembina.noGudepPutra,
+          noGudepPutri: pulled.config?.nomorGudepPi || pulled.config?.nomorGudepPutri || prev.reguDanPembina.noGudepPutri,
+          reguPutra: nextReguPutra,
+          reguPutri: nextReguPutri,
+          pembinaList: nextPembinaList,
+        };
+
+        // Sync Kegiatan from spreadsheet to Galeri & Liputan Kegiatan
+        let nextGaleriKegiatan = prev.galeriKegiatan;
+        if (pulled.kegiatan && pulled.kegiatan.length > 0) {
+          const currentList = [...prev.galeriKegiatan];
+          pulled.kegiatan.forEach(k => {
+            const idx = currentList.findIndex(x => x.id === k.id || x.namaKegiatan.toLowerCase() === k.namaKegiatan.toLowerCase());
+            const item: LandingKegiatanItem = {
+              id: k.id || `KEG-${Date.now()}`,
+              judul: k.namaKegiatan.toUpperCase(),
+              kategori: k.jenis || 'Kegiatan Kepramukaan',
+              namaKegiatan: k.namaKegiatan,
+              deskripsi: k.keterangan || `Kegiatan ${k.namaKegiatan} di ${k.tempat || 'Pangkalan Albashiroh'} diikuti ${k.jumlahPeserta} penggalang.`,
+              imageUrl: idx >= 0 ? currentList[idx].imageUrl : heroCampImg,
+              sasaran: 'Seluruh Penggalang',
+              frekuensi: k.tanggalMulai ? `Mulai ${k.tanggalMulai}` : 'Tahunan',
+              tagWarna: 'amber',
+              icon: 'Tent',
+              poinHighlights: [
+                `Lokasi: ${k.tempat || 'Coban Rondo, Malang'}`,
+                `Peserta: ${k.jumlahPeserta || 90}+ Santri`,
+                `Penanggung Jawab: ${k.penanggungJawab || 'Pembina'}`
+              ],
+            };
+            if (idx >= 0) {
+              currentList[idx] = { ...currentList[idx], ...item };
+            } else {
+              currentList.unshift(item);
+            }
+          });
+          nextGaleriKegiatan = currentList;
+        }
+
+        const nextContent: LandingPageContent = {
+          ...prev,
+          ...(pulled.landingContent ? pulled.landingContent : {}),
+          identitas: nextIdentitas,
+          galeriKegiatan: nextGaleriKegiatan,
+          reguDanPembina: nextReguDanPembina,
+        };
+
+        localStorage.setItem('pramuka_landing_content', JSON.stringify(nextContent));
+        return nextContent;
+      });
+
+      const msg = `Berhasil menarik ${updatedCount} baris data dan konfigurasi identitas dari Google Spreadsheet! Halaman Landing otomatis terbarui.`;
       if (!isSilent) {
         showToast(msg, 'success');
       }
@@ -571,6 +716,7 @@ function MainApp() {
     setIsSyncingGas(true);
     try {
       const payload: FullDatabasePayload = {
+        spreadsheetId: config.googleSpreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4',
         config: { ...config, ...(urlOverride ? { gasWebAppUrl: urlOverride } : {}) },
         users,
         pembina: pembinaList,
@@ -589,6 +735,7 @@ function MainApp() {
         dokumentasi: dokumentasiList,
         suratMenyurat: suratList,
         logAktivitas: logs,
+        landingContent: landingContent,
       };
 
       const res = await GasService.pushFullDatabase(url, payload);
@@ -628,8 +775,150 @@ function MainApp() {
     dokumentasiList,
     suratList,
     logs,
+    landingContent,
     showToast,
   ]);
+
+  // Handler specifically for saving and syncing Landing Page settings to Google Spreadsheet
+  const handleSyncLandingToGas = useCallback(async (updated?: LandingPageContent): Promise<boolean> => {
+    const targetContent = updated || landingContent;
+    const url = (config.gasWebAppUrl || '').trim();
+    if (!url || !GasService.isValidGasUrl(url)) {
+      showToast('URL Google Apps Script belum valid. Periksa di Pengaturan Gudep.', 'warning');
+      return false;
+    }
+
+    setIsSyncingGas(true);
+    try {
+      handleSaveLandingContent(targetContent);
+
+      const targetConfig: AppConfig = {
+        ...config,
+        namaPangkalan: targetContent.identitas.namaPangkalan || config.namaPangkalan,
+        namaSekolah: targetContent.identitas.namaSekolah || config.namaSekolah,
+        nomorGudepPutra: targetContent.identitas.nomorGudepPutra || config.nomorGudepPutra,
+        nomorGudepPutri: targetContent.identitas.nomorGudepPutri || config.nomorGudepPutri,
+        nomorGudepPa: targetContent.identitas.nomorGudepPutra || config.nomorGudepPa,
+        nomorGudepPi: targetContent.identitas.nomorGudepPutri || config.nomorGudepPi,
+        kwarran: targetContent.identitas.kwarran || config.kwarran,
+        kwarcab: targetContent.identitas.kwarcab || config.kwarcab,
+        kwarda: targetContent.identitas.kwarda || config.kwarda,
+        alamat: targetContent.identitas.alamat || config.alamat,
+        telepon: targetContent.identitas.telepon || config.telepon,
+        email: targetContent.identitas.email || config.email,
+        website: targetContent.identitas.website || config.website,
+        kaMabigus: targetContent.identitas.kaMabigus || config.kaMabigus,
+        namaMabigus: targetContent.identitas.kaMabigus || config.namaMabigus,
+        kaGudepPa: targetContent.identitas.kaGudepPa || config.kaGudepPa,
+        kaGudepPi: targetContent.identitas.kaGudepPi || config.kaGudepPi,
+        namaPembinaPutra: targetContent.identitas.namaPembinaPutra || config.namaPembinaPutra,
+        namaPembinaPutri: targetContent.identitas.namaPembinaPutri || config.namaPembinaPutri,
+        tahunPelajaran: targetContent.identitas.tahunPelajaran || config.tahunPelajaran,
+      };
+
+      const payload: FullDatabasePayload = {
+        spreadsheetId: config.googleSpreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4',
+        config: targetConfig,
+        users,
+        pembina: pembinaList,
+        anggota: anggotaList,
+        regu: reguList,
+        programKerja: programList,
+        jadwalLatihan: jadwalList,
+        materiLatihan: materiList,
+        presensi: presensiList,
+        pencapaianSKU: pencapaianSKUList,
+        pencapaianSKK: pencapaianSKKList,
+        kegiatan: kegiatanList,
+        inventaris: inventarisList,
+        keuangan: keuanganList,
+        prestasi: prestasiList,
+        dokumentasi: dokumentasiList,
+        suratMenyurat: suratList,
+        logAktivitas: logs,
+        landingContent: targetContent,
+      };
+
+      const res = await GasService.pushFullDatabase(url, payload);
+      const syncTimestamp = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setConfig(prev => ({ ...prev, ...targetConfig, lastSyncTime: syncTimestamp }));
+      handleAddLog('LandingPage', 'Sync ke Spreadsheet', 'GAS_SYNC', 'Menyimpan & menyinkronkan seluruh konten landing page ke Google Spreadsheet');
+      showToast(res?.message || 'Konten Landing Page berhasil disimpan & disinkronkan ke Google Spreadsheet!', 'success');
+      return true;
+    } catch (err: any) {
+      const errMsg = err?.message || 'Gagal menyinkronkan ke Google Spreadsheet.';
+      showToast(errMsg, 'error');
+      return false;
+    } finally {
+      setIsSyncingGas(false);
+    }
+  }, [
+    config,
+    landingContent,
+    users,
+    pembinaList,
+    anggotaList,
+    reguList,
+    programList,
+    jadwalList,
+    materiList,
+    presensiList,
+    pencapaianSKUList,
+    pencapaianSKKList,
+    kegiatanList,
+    inventarisList,
+    prestasiList,
+    dokumentasiList,
+    suratList,
+    logs,
+    handleAddLog,
+    showToast,
+  ]);
+
+  // Handler to update GAS Web App URL from any view
+  const handleUpdateGasWebAppUrl = useCallback((newUrl: string) => {
+    const trimmed = (newUrl || '').trim();
+    setConfig(prev => {
+      const next = { ...prev, gasWebAppUrl: trimmed, googleSheetWebAppUrl: trimmed };
+      localStorage.setItem('pramuka_config', JSON.stringify(next));
+      return next;
+    });
+    handleAddLog('Pengaturan', 'Update URL Web App GAS', 'CONFIG', `Memperbarui URL Web App GAS ke: ${trimmed}`);
+    showToast('URL Google Apps Script berhasil diperbarui & disimpan!', 'success');
+  }, [handleAddLog, showToast]);
+
+  // Handler to explicitly trigger creation of 4 Landing Page Sheets in Google Spreadsheet
+  const handleSetupLandingSheets = useCallback(async (customUrl?: string): Promise<boolean> => {
+    const url = (customUrl || config.gasWebAppUrl || '').trim();
+    if (!url || !GasService.isValidGasUrl(url)) {
+      showToast('URL Google Apps Script belum valid. Masukkan URL Web App resmi berakhiran /exec.', 'warning');
+      return false;
+    }
+
+    if (customUrl && customUrl !== config.gasWebAppUrl) {
+      handleUpdateGasWebAppUrl(customUrl);
+    }
+
+    setIsSyncingGas(true);
+    try {
+      const res = await GasService.setupLandingSheets(
+        url,
+        landingContent,
+        config.googleSpreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4'
+      );
+      const syncTimestamp = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setConfig(prev => ({ ...prev, lastSyncTime: syncTimestamp }));
+      handleAddLog('LandingPage', 'Inisialisasi 4 Sheet Landing', 'GAS_SETUP', 'Membuat/memperbarui 4 Sheet Landing Page (LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA) di Google Spreadsheet');
+      showToast(res?.message || '4 Sheet Landing Page (LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA) berhasil dibuat dan disinkronkan ke Google Spreadsheet!', 'success');
+      return true;
+    } catch (err: any) {
+      const errMsg = err?.message || 'Gagal membuat 4 sheet di Google Spreadsheet.';
+      showToast(errMsg, 'error');
+      throw err;
+    } finally {
+      setIsSyncingGas(false);
+    }
+  }, [config.gasWebAppUrl, config.googleSpreadsheetId, landingContent, handleAddLog, handleUpdateGasWebAppUrl, showToast]);
 
   // Initial Auto-Sync on App Startup if valid URL configured
   useEffect(() => {
@@ -782,6 +1071,15 @@ function MainApp() {
             <PengaturanLandingView
               content={landingContent}
               onSaveContent={handleSaveLandingContent}
+              onSyncToSpreadsheet={handleSyncLandingToGas}
+              onPullFromSpreadsheet={() => handlePullFromGas(false)}
+              onSetupLandingSheets={handleSetupLandingSheets}
+              isSyncingSpreadsheet={isSyncingGas}
+              gasWebAppUrl={config.gasWebAppUrl}
+              onUpdateGasWebAppUrl={handleUpdateGasWebAppUrl}
+              spreadsheetId={config.googleSpreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4'}
+              spreadsheetUrl={config.spreadsheetUrl || 'https://docs.google.com/spreadsheets/d/1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4/edit'}
+              lastSyncTime={config.lastSyncTime}
               currentUserRole={currentRole}
               onPreviewLanding={() => setIsViewingLanding(true)}
               onAddLog={handleAddLog}

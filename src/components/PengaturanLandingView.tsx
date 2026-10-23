@@ -28,7 +28,16 @@ import {
   X,
   Layers,
   Star,
+  RefreshCw,
+  CloudUpload,
+  FileSpreadsheet,
+  Check,
+  Copy,
+  Code,
+  AlertTriangle,
+  CheckCircle,
 } from 'lucide-react';
+import { GasService } from '../services/gasService';
 import {
   LandingPageContent,
   LandingKegiatanItem,
@@ -51,6 +60,15 @@ interface PengaturanLandingViewProps {
   currentUserRole: UserRole;
   onPreviewLanding: () => void;
   onAddLog?: (modul: string, act: string, id: string, note: string) => void;
+  isSyncingSpreadsheet?: boolean;
+  onSyncToSpreadsheet?: (updatedContent: LandingPageContent, customUrl?: string) => Promise<boolean>;
+  onPullFromSpreadsheet?: () => Promise<boolean>;
+  onSetupLandingSheets?: (customUrl?: string) => Promise<boolean>;
+  lastSyncTime?: string;
+  gasWebAppUrl?: string;
+  onUpdateGasWebAppUrl?: (newUrl: string) => void;
+  spreadsheetId?: string;
+  spreadsheetUrl?: string;
 }
 
 export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
@@ -59,10 +77,33 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
   currentUserRole,
   onPreviewLanding,
   onAddLog,
+  isSyncingSpreadsheet = false,
+  onSyncToSpreadsheet,
+  onPullFromSpreadsheet,
+  onSetupLandingSheets,
+  lastSyncTime,
+  gasWebAppUrl,
+  onUpdateGasWebAppUrl,
+  spreadsheetId = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4',
+  spreadsheetUrl = 'https://docs.google.com/spreadsheets/d/1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4/edit',
 }) => {
   const { showToast } = useToast();
   const [formData, setFormData] = useState<LandingPageContent>(content);
   const [activeSubTab, setActiveSubTab] = useState<'identitas' | 'galeri' | 'karakter' | 'regu-pembina'>('identitas');
+
+  // GAS Web App URL state
+  const [inputGasUrl, setInputGasUrl] = useState(gasWebAppUrl || '');
+  const [isEditingGasUrl, setIsEditingGasUrl] = useState(false);
+  const [isTestingGas, setIsTestingGas] = useState(false);
+
+  // Sync prop changes
+  React.useEffect(() => {
+    if (gasWebAppUrl) {
+      setInputGasUrl(gasWebAppUrl);
+    }
+  }, [gasWebAppUrl]);
+
+  const isDefaultGasUrl = (inputGasUrl || gasWebAppUrl || '').includes('AKfycby-8H2ZkmqDGumaaYQQmOgdTMdC2n_C0sWmZ22VHHONSy3S0CA-2UCCmzDnPxgrob2f');
 
   // Modal States for Add/Edit
   const [isKegiatanModalOpen, setIsKegiatanModalOpen] = useState(false);
@@ -115,12 +156,140 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleSaveAll = () => {
+  const [isSavingAndSyncing, setIsSavingAndSyncing] = useState(false);
+  const [isSettingUpSheets, setIsSettingUpSheets] = useState(false);
+  const [isSheetGuideModalOpen, setIsSheetGuideModalOpen] = useState(false);
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [outdatedNotice, setOutdatedNotice] = useState(false);
+  const [sheetPresence, setSheetPresence] = useState<{
+    identitas: boolean;
+    galeri: boolean;
+    karakter: boolean;
+    reguPembina: boolean;
+    allPresent: boolean;
+  } | null>(null);
+  const [isCheckingPresence, setIsCheckingPresence] = useState(false);
+
+  // Auto-sync local form data if content prop updates (e.g. from Google Sheets background pull)
+  React.useEffect(() => {
+    setFormData(content);
+  }, [content]);
+
+  const handleCheckPresence = React.useCallback(async (silent = false) => {
+    setIsCheckingPresence(true);
+    try {
+      const res = await GasService.checkLandingSheetsStatus(spreadsheetId);
+      setSheetPresence(res);
+      if (!silent) {
+        if (res.allPresent) {
+          showToast('Luar biasa! Seluruh 4 sheet Landing Page sudah aktif di Google Spreadsheet.', 'success');
+        } else {
+          const missing: string[] = [];
+          if (!res.identitas) missing.push('LANDING_IDENTITAS');
+          if (!res.galeri) missing.push('LANDING_GALERI');
+          if (!res.karakter) missing.push('LANDING_KARAKTER');
+          if (!res.reguPembina) missing.push('LANDING_REGU_PEMBINA');
+          showToast(`Perhatian: ${missing.length} dari 4 sheet belum ada di spreadsheet (${missing.join(', ')}).`, 'warning');
+        }
+      }
+      return res;
+    } catch {
+      return null;
+    } finally {
+      setIsCheckingPresence(false);
+    }
+  }, [spreadsheetId, showToast]);
+
+  // Initial check on mount
+  React.useEffect(() => {
+    handleCheckPresence(true);
+  }, [handleCheckPresence]);
+
+  const handleTestGasUrl = async (urlOverride?: string) => {
+    const target = (urlOverride || inputGasUrl || gasWebAppUrl || '').trim();
+    if (!target || !GasService.isValidGasUrl(target)) {
+      showToast('Format URL Web App Google Apps Script tidak valid. Masukkan URL berakhiran /exec.', 'warning');
+      return false;
+    }
+    setIsTestingGas(true);
+    try {
+      const res = await GasService.testConnection(target);
+      if (res.success) {
+        showToast(res.message, 'success');
+      } else {
+        showToast(res.message, 'warning');
+      }
+      return res.success;
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal terhubung ke Web App Apps Script.', 'error');
+      return false;
+    } finally {
+      setIsTestingGas(false);
+    }
+  };
+
+  const handleSaveGasUrl = (urlToSave?: string) => {
+    const target = (urlToSave || inputGasUrl || '').trim();
+    if (!target || !GasService.isValidGasUrl(target)) {
+      showToast('Format URL Web App tidak valid (harus diawali https://script.google.com/macros/s/ dan berakhiran /exec).', 'warning');
+      return;
+    }
+    if (onUpdateGasWebAppUrl) {
+      onUpdateGasWebAppUrl(target);
+    }
+    setIsEditingGasUrl(false);
+    showToast('URL Web App Google Apps Script berhasil diperbarui!', 'success');
+  };
+
+  const handleSetupSheets = async (customUrlOverride?: string) => {
+    setIsSettingUpSheets(true);
+    setOutdatedNotice(false);
+    const targetUrl = (customUrlOverride || inputGasUrl || gasWebAppUrl || '').trim();
+    try {
+      if (targetUrl && onUpdateGasWebAppUrl && targetUrl !== gasWebAppUrl) {
+        onUpdateGasWebAppUrl(targetUrl);
+      }
+
+      if (onSetupLandingSheets) {
+        await onSetupLandingSheets(targetUrl);
+      } else if (onSyncToSpreadsheet) {
+        await onSyncToSpreadsheet(formData, targetUrl);
+      }
+
+      // Check real presence in the spreadsheet
+      const status = await handleCheckPresence(true);
+      if (status && !status.allPresent) {
+        setOutdatedNotice(true);
+        setIsSheetGuideModalOpen(true);
+        showToast('Web App Apps Script di Google masih belum mengenali aksi pembuatan 4 sheet. Silakan ikuti panduan.', 'warning');
+      } else {
+        showToast('4 Sheet Landing Page (LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA) berhasil dibuat dan disinkronkan ke Spreadsheet!', 'success');
+      }
+    } catch (err: any) {
+      setOutdatedNotice(true);
+      setIsSheetGuideModalOpen(true);
+      showToast(err?.message || 'Gagal membuat 4 sheet di Google Spreadsheet.', 'error');
+    } finally {
+      setIsSettingUpSheets(false);
+    }
+  };
+
+  const handleSaveAll = async (syncToSheet = false) => {
     onSaveContent(formData);
     if (onAddLog) {
       onAddLog('LandingPage', 'Update Pengaturan Landing', 'LANDING', 'Memperbarui konten landing page');
     }
-    showToast('Seluruh perubahan halaman Landing Page berhasil disimpan!', 'success');
+
+    if (syncToSheet && onSyncToSpreadsheet) {
+      setIsSavingAndSyncing(true);
+      try {
+        await onSyncToSpreadsheet(formData);
+      } finally {
+        setIsSavingAndSyncing(false);
+      }
+    } else {
+      showToast('Seluruh perubahan halaman Landing Page berhasil disimpan!', 'success');
+    }
   };
 
   const handleResetToDefault = () => {
@@ -203,11 +372,13 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
 
             <button
               type="button"
-              onClick={handleSaveAll}
-              className="px-5 py-2.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white rounded-xl text-xs font-bold shadow-lg shadow-amber-950/40 border border-amber-500/40 transition-all flex items-center gap-2"
+              onClick={() => handleSaveAll(true)}
+              disabled={isSyncingSpreadsheet || isSavingAndSyncing}
+              className="px-5 py-2.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-lg shadow-amber-950/40 border border-amber-500/40 transition-all flex items-center gap-2"
+              title="Simpan perubahan dan sinkronkan ke Google Spreadsheet"
             >
               <Save className="w-4 h-4" />
-              <span>Simpan Perubahan</span>
+              <span>{isSavingAndSyncing || isSyncingSpreadsheet ? 'Menyinkronkan...' : 'Simpan & Sinkronkan'}</span>
             </button>
           </div>
         </div>
@@ -262,6 +433,288 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
             <span>Data Regu & Pembina</span>
           </button>
         </div>
+      </div>
+
+      {/* Google Spreadsheet Two-Way Sync Banner */}
+      <div className="bg-gradient-to-r from-emerald-950/70 via-stone-900 to-amber-950/50 border border-emerald-800/40 rounded-3xl p-5 shadow-xl relative overflow-hidden space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0 shadow-inner">
+              <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                  Sinkronisasi Google Spreadsheet (Dua Arah)
+                </h3>
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-600/40">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Tersinkronisasi 4 Sheet
+                </span>
+              </div>
+              <p className="text-xs text-stone-300 mt-1 max-w-2xl leading-relaxed">
+                Setiap sub-tab pada menu ini tersimpan ke lembar kerjanya masing-masing di Spreadsheet. Jika Anda mengubah teks atau foto langsung di spreadsheet, klik <strong>&ldquo;Tarik Perubahan dari Spreadsheet&rdquo;</strong> untuk memperbarui tampilan web secara live.
+              </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-2.5 text-xs">
+                <span className="font-mono text-[11px] text-amber-300 bg-stone-950/90 px-2.5 py-1 rounded-lg border border-amber-800/50 flex items-center gap-1.5 shadow-inner">
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="text-stone-400">ID Sheet:</span>
+                  <span className="font-bold tracking-wider">{spreadsheetId}</span>
+                </span>
+
+                <a
+                  href={spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-2.5 py-1 bg-stone-800 hover:bg-stone-700 text-amber-300 hover:text-white rounded-lg text-[11px] font-semibold border border-stone-700 transition-all flex items-center gap-1.5 shadow-xs"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Buka Spreadsheet Google &rarr;</span>
+                </a>
+
+                {/* Web App URL Indicator & Edit Toggle */}
+                <div className="flex items-center gap-1.5 bg-stone-950/90 px-2.5 py-1 rounded-lg border border-stone-800 text-[11px]">
+                  <Globe className="w-3.5 h-3.5 text-sky-400" />
+                  <span className="text-stone-400">Web App:</span>
+                  <span className={`font-mono truncate max-w-[140px] sm:max-w-[200px] ${isDefaultGasUrl ? 'text-amber-400 font-semibold' : 'text-emerald-300 font-bold'}`}>
+                    {inputGasUrl ? inputGasUrl.slice(0, 32) + '...' : 'Belum diisi'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingGasUrl(prev => !prev)}
+                    className="text-[10px] text-amber-400 hover:text-amber-300 underline font-semibold ml-1 cursor-pointer"
+                  >
+                    {isEditingGasUrl ? 'Tutup' : 'Ubah URL'}
+                  </button>
+                </div>
+
+                {lastSyncTime && (
+                  <span className="text-emerald-400 font-medium text-xs flex items-center gap-1 bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-800/40">
+                    ⏱️ Terakhir: <span className="font-bold text-white">{lastSyncTime}</span>
+                  </span>
+                )}
+              </div>
+
+              {/* Expandable Web App URL Editor */}
+              {isEditingGasUrl && (
+                <div className="bg-stone-950/95 border border-stone-700 rounded-2xl p-3.5 space-y-2.5 mt-2 shadow-inner">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <Code className="w-4 h-4 text-amber-400" /> URL Web App Google Apps Script:
+                    </span>
+                    {isDefaultGasUrl ? (
+                      <span className="text-[10px] text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded-full border border-amber-800/60 font-semibold">
+                        ⚠️ URL Bawaan (Read-Only) — Tempelkan URL deploy Anda sendiri
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-800/60 font-semibold">
+                        ✅ URL Web App Kustom Aktif
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="url"
+                      value={inputGasUrl}
+                      onChange={(e) => setInputGasUrl(e.target.value)}
+                      placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                      className="flex-1 bg-stone-900 border border-stone-700 rounded-xl px-3 py-2 text-xs text-white placeholder-stone-500 font-mono focus:outline-none focus:border-amber-500"
+                    />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleTestGasUrl()}
+                        disabled={isTestingGas}
+                        className="px-3 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 rounded-xl text-xs font-semibold border border-stone-700 transition-all flex items-center gap-1"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 text-sky-400 ${isTestingGas ? 'animate-spin' : ''}`} />
+                        <span>{isTestingGas ? 'Menguji...' : 'Tes URL'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveGasUrl()}
+                        className="px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Simpan URL</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0 self-end md:self-center">
+            <button
+              type="button"
+              onClick={handleSetupSheets}
+              disabled={isSettingUpSheets || isSyncingSpreadsheet}
+              className="px-3.5 py-2.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-md shadow-amber-950/50 border border-amber-500/40 transition-all flex items-center gap-1.5"
+              title="Buat / inisialisasi 4 sheet landing page di Google Spreadsheet Anda secara otomatis"
+            >
+              <Sparkles className={`w-3.5 h-3.5 text-amber-200 ${isSettingUpSheets ? 'animate-spin' : ''}`} />
+              <span>{isSettingUpSheets ? 'Membuat 4 Sheet...' : 'Buat 4 Sheet di Spreadsheet'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsSheetGuideModalOpen(true)}
+              className="px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white rounded-xl text-xs font-semibold border border-stone-700 transition-all flex items-center gap-1.5 shadow-xs"
+              title="Buka panduan cepat dan skrip generator sheet"
+            >
+              <Code className="w-3.5 h-3.5 text-amber-400" />
+              <span>Panduan Sheet</span>
+            </button>
+
+            {onPullFromSpreadsheet && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (onPullFromSpreadsheet) {
+                    await onPullFromSpreadsheet();
+                  }
+                }}
+                disabled={isSyncingSpreadsheet || isSettingUpSheets}
+                className="px-3.5 py-2.5 bg-stone-800 hover:bg-stone-700 disabled:opacity-50 text-stone-200 hover:text-white rounded-xl text-xs font-semibold border border-stone-700 transition-all flex items-center gap-1.5 shadow-sm"
+                title="Tarik data terbaru dari Google Spreadsheet ke halaman ini"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${isSyncingSpreadsheet ? 'animate-spin' : ''}`} />
+                <span>{isSyncingSpreadsheet ? 'Menarik...' : 'Tarik dari Sheets'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => handleSaveAll(true)}
+              disabled={isSyncingSpreadsheet || isSavingAndSyncing || isSettingUpSheets}
+              className="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-950/50 border border-emerald-500/40 transition-all flex items-center gap-1.5"
+              title="Simpan perubahan ini dan sinkronkan langsung ke Google Spreadsheet"
+            >
+              <CloudUpload className={`w-3.5 h-3.5 ${isSavingAndSyncing || isSyncingSpreadsheet ? 'animate-bounce' : ''}`} />
+              <span>{isSavingAndSyncing || isSyncingSpreadsheet ? 'Menyimpan...' : 'Simpan & Kirim'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsSheetGuideModalOpen(true)}
+              className="px-3 py-2.5 bg-stone-800/90 hover:bg-stone-700 text-stone-300 hover:text-white rounded-xl text-xs font-semibold border border-stone-700 transition-all flex items-center gap-1"
+              title="Lihat struktur nama 4 sheet dan cara menjalankannya di Google Apps Script"
+            >
+              <HelpCircle className="w-3.5 h-3.5 text-sky-400" />
+              <span className="hidden sm:inline">Panduan Sheet</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 4 Dedicated Sheets Pills with Real-Time Presence Indicator */}
+        <div className="pt-3 border-t border-emerald-800/25 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold text-emerald-300/90 flex items-center gap-1 shrink-0">
+              <Layers className="w-3.5 h-3.5 text-emerald-400" /> 4 Sheet Landing Page:
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('identitas')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all border ${
+                activeSubTab === 'identitas'
+                  ? 'bg-amber-600/30 text-amber-200 border-amber-500/50 font-bold'
+                  : 'bg-stone-900/80 text-stone-300 border-stone-800 hover:border-amber-700/60'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${sheetPresence?.identitas ? 'bg-emerald-400' : 'bg-rose-500'}`} />
+              <span>LANDING_IDENTITAS</span>
+              <span className="text-[10px] text-stone-400 font-sans">
+                {sheetPresence ? (sheetPresence.identitas ? '(Tersedia)' : '(Belum Ada)') : ''}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('galeri')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all border ${
+                activeSubTab === 'galeri'
+                  ? 'bg-amber-600/30 text-amber-200 border-amber-500/50 font-bold'
+                  : 'bg-stone-900/80 text-stone-300 border-stone-800 hover:border-amber-700/60'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${sheetPresence?.galeri ? 'bg-emerald-400' : 'bg-rose-500'}`} />
+              <span>LANDING_GALERI</span>
+              <span className="text-[10px] text-stone-400 font-sans">
+                {sheetPresence ? (sheetPresence.galeri ? '(Tersedia)' : '(Belum Ada)') : ''}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('karakter')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all border ${
+                activeSubTab === 'karakter'
+                  ? 'bg-amber-600/30 text-amber-200 border-amber-500/50 font-bold'
+                  : 'bg-stone-900/80 text-stone-300 border-stone-800 hover:border-amber-700/60'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${sheetPresence?.karakter ? 'bg-emerald-400' : 'bg-rose-500'}`} />
+              <span>LANDING_KARAKTER</span>
+              <span className="text-[10px] text-stone-400 font-sans">
+                {sheetPresence ? (sheetPresence.karakter ? '(Tersedia)' : '(Belum Ada)') : ''}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('regu-pembina')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all border ${
+                activeSubTab === 'regu-pembina'
+                  ? 'bg-amber-600/30 text-amber-200 border-amber-500/50 font-bold'
+                  : 'bg-stone-900/80 text-stone-300 border-stone-800 hover:border-amber-700/60'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${sheetPresence?.reguPembina ? 'bg-emerald-400' : 'bg-rose-500'}`} />
+              <span>LANDING_REGU_PEMBINA</span>
+              <span className="text-[10px] text-stone-400 font-sans">
+                {sheetPresence ? (sheetPresence.reguPembina ? '(Tersedia)' : '(Belum Ada)') : ''}
+              </span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleCheckPresence(false)}
+            disabled={isCheckingPresence}
+            className="px-2.5 py-1 bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white rounded-lg text-[11px] font-medium border border-stone-800 flex items-center gap-1.5 shrink-0 transition-all"
+            title="Periksa keberadaan 4 sheet langsung di Spreadsheet Google Anda"
+          >
+            <RefreshCw className={`w-3 h-3 text-amber-400 ${isCheckingPresence ? 'animate-spin' : ''}`} />
+            <span>{isCheckingPresence ? 'Memeriksa...' : 'Periksa Status Lembar'}</span>
+          </button>
+        </div>
+
+        {/* Warning Callout when 4 sheets are missing in the spreadsheet */}
+        {sheetPresence && !sheetPresence.allPresent && (
+          <div className="bg-amber-950/60 border border-amber-600/50 rounded-2xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5 text-amber-200">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+              <div>
+                <span className="font-bold text-white">4 Sheet Landing Page belum dibuat di Google Spreadsheet target:</span>{' '}
+                <span className="text-amber-300">
+                  Spreadsheet Anda belum memiliki lembar LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, dan LANDING_REGU_PEMBINA.
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setOutdatedNotice(true);
+                setIsSheetGuideModalOpen(true);
+              }}
+              className="px-3 py-1.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shrink-0 shadow-sm"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Buat 4 Sheet Sekarang (Panduan 3 Detik) &rarr;</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* SUB-TAB 1: IDENTITAS PANGKALAN & HERO */}
@@ -2057,6 +2510,483 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
                 className="px-5 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold"
               >
                 Simpan Pembina
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sticky Bottom Actions Bar */}
+      <div className="sticky bottom-4 z-30 bg-stone-900/95 backdrop-blur-md border border-stone-800 rounded-2xl p-3 sm:p-4 shadow-2xl flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs text-stone-300">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="font-medium">Perubahan tersinkronisasi otomatis dengan Google Spreadsheet</span>
+          {lastSyncTime && (
+            <span className="hidden md:inline text-stone-500">| Sinkron terakhir: {lastSyncTime}</span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2.5 ml-auto">
+          {onPullFromSpreadsheet && (
+            <button
+              type="button"
+              onClick={async () => {
+                if (onPullFromSpreadsheet) {
+                  await onPullFromSpreadsheet();
+                }
+              }}
+              disabled={isSyncingSpreadsheet}
+              className="px-3.5 py-2 bg-stone-800 hover:bg-stone-700 disabled:opacity-50 text-stone-200 rounded-xl text-xs font-semibold border border-stone-700 transition-all flex items-center gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${isSyncingSpreadsheet ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Tarik dari Sheets</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleSetupSheets}
+            disabled={isSettingUpSheets || isSyncingSpreadsheet}
+            className="px-3.5 py-2 bg-stone-800 hover:bg-stone-700 disabled:opacity-50 text-amber-300 rounded-xl text-xs font-semibold border border-amber-800/60 transition-all flex items-center gap-1.5"
+            title="Inisialisasi 4 sheet landing page di Google Spreadsheet"
+          >
+            <Sparkles className={`w-3.5 h-3.5 text-amber-400 ${isSettingUpSheets ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">{isSettingUpSheets ? 'Membuat...' : 'Buat 4 Sheet'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onPreviewLanding}
+            className="px-3.5 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 rounded-xl text-xs font-semibold border border-stone-700 transition-all flex items-center gap-1.5"
+          >
+            <Eye className="w-3.5 h-3.5 text-amber-400" />
+            <span>Lihat Landing</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSaveAll(true)}
+            disabled={isSyncingSpreadsheet || isSavingAndSyncing || isSettingUpSheets}
+            className="px-5 py-2 bg-gradient-to-r from-emerald-600 via-amber-600 to-amber-700 hover:from-emerald-500 hover:to-amber-600 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-lg shadow-amber-950/40 border border-amber-500/40 transition-all flex items-center gap-2"
+          >
+            <Save className="w-4 h-4" />
+            <span>{isSavingAndSyncing || isSyncingSpreadsheet ? 'Menyinkronkan...' : 'Simpan & Sinkronkan ke Spreadsheet'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Modal Panduan Struktur 4 Sheet Landing Page */}
+      {isSheetGuideModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl max-w-3xl w-full p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-stone-800">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-600/20 text-amber-400 flex items-center justify-center text-xl">
+                  📑
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-white">
+                    Struktur 4 Sheet Landing Page di Google Spreadsheet
+                  </h3>
+                  <p className="text-xs text-stone-400 mt-0.5">
+                    Empat lembar kerja (sheet) khusus ini disinkronkan secara dua arah dengan website.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSheetGuideModalOpen(false)}
+                className="w-8 h-8 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-all"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+              <div className="bg-stone-950/70 border border-stone-800 rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-amber-300 text-sm">1. LANDING_IDENTITAS</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-800/50">Sub-Tab 1</span>
+                </div>
+                <p className="text-stone-300 leading-relaxed text-[11px]">
+                  Menyimpan identitas resmi pangkalan, nomor gudep pa/pi, alamat, kontak, logo, teks motto, judul banner hero, dan statistik santri.
+                </p>
+                <div className="font-mono text-[10px] text-stone-400 bg-stone-900 p-2 rounded-lg border border-stone-800/80">
+                  Kolom: Parameter | Nilai | Kategori | Keterangan
+                </div>
+              </div>
+
+              <div className="bg-stone-950/70 border border-stone-800 rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-amber-300 text-sm">2. LANDING_GALERI</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-800/50">Sub-Tab 2</span>
+                </div>
+                <p className="text-stone-300 leading-relaxed text-[11px]">
+                  Menyimpan galeri foto liputan kegiatan, URL foto (Google Drive/web), judul, deskripsi, tanggal, kategori, dan sorotan kegiatan.
+                </p>
+                <div className="font-mono text-[10px] text-stone-400 bg-stone-900 p-2 rounded-lg border border-stone-800/80">
+                  Kolom: ID_Galeri | Judul_Liputan | Kategori | Nama_Kegiatan | Deskripsi | URL_Foto | Sorotan_Highlights
+                </div>
+              </div>
+
+              <div className="bg-stone-950/70 border border-stone-800 rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-amber-300 text-sm">3. LANDING_KARAKTER</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-800/50">Sub-Tab 3</span>
+                </div>
+                <p className="text-stone-300 leading-relaxed text-[11px]">
+                  Menyimpan butir Tri Satya Pramuka, 10 Dasa Darma, serta 7 Karakter Utama Pramuka SIT (Salimul Aqidah, Shahihul Ibadah, dll.).
+                </p>
+                <div className="font-mono text-[10px] text-stone-400 bg-stone-900 p-2 rounded-lg border border-stone-800/80">
+                  Kolom: Kategori_Kode | Nomor_Urut | Istilah_Atau_Judul | Arti_Terjemahan | Penjelasan_Deskripsi | Ikon
+                </div>
+              </div>
+
+              <div className="bg-stone-950/70 border border-stone-800 rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-amber-300 text-sm">4. LANDING_REGU_PEMBINA</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-800/50">Sub-Tab 4</span>
+                </div>
+                <p className="text-stone-300 leading-relaxed text-[11px]">
+                  Menyimpan regu penggalang putra & putri (nama, pinru, jumlah anggota, semboyan, emoji) serta profil pembina (gelar KMD/KML, kontak, foto, pesan motivasi).
+                </p>
+                <div className="font-mono text-[10px] text-stone-400 bg-stone-900 p-2 rounded-lg border border-stone-800/80">
+                  Kolom: Tipe_Data | ID | Nama_Lengkap_Atau_Regu | Gender | Gelar_Atau_Pinru | Kontak_Atau_Slogan | URL_Foto
+                </div>
+              </div>
+            </div>
+
+            {/* Info Box Target Spreadsheet */}
+            <div className="bg-stone-900 border border-amber-800/50 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <FileSpreadsheet className="w-5 h-5 text-amber-400" />
+                  <span className="font-bold text-white text-xs">Spreadsheet Target Terhubung:</span>
+                  <span className="font-mono text-xs text-amber-300 font-bold bg-stone-950 px-2 py-0.5 rounded border border-amber-800/50">
+                    {spreadsheetId}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCheckPresence(false)}
+                    disabled={isCheckingPresence}
+                    className="px-2.5 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 border border-stone-700"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 text-amber-400 ${isCheckingPresence ? 'animate-spin' : ''}`} />
+                    <span>{isCheckingPresence ? 'Memeriksa...' : 'Cek Status Lembar'}</span>
+                  </button>
+                  <a
+                    href={spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 bg-amber-700 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Buka Spreadsheet Google &rarr;</span>
+                  </a>
+                </div>
+              </div>
+
+              {/* Status Real-Time 4 Sheet */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-stone-800 text-[11px]">
+                <div className={`p-2 rounded-xl border flex items-center gap-2 ${sheetPresence?.identitas ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300' : 'bg-stone-950 border-stone-800 text-stone-400'}`}>
+                  <span className={`w-2 h-2 rounded-full ${sheetPresence?.identitas ? 'bg-emerald-400' : 'bg-rose-500'}`} />
+                  <span className="font-mono font-medium truncate">LANDING_IDENTITAS</span>
+                </div>
+                <div className={`p-2 rounded-xl border flex items-center gap-2 ${sheetPresence?.galeri ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300' : 'bg-stone-950 border-stone-800 text-stone-400'}`}>
+                  <span className={`w-2 h-2 rounded-full ${sheetPresence?.galeri ? 'bg-emerald-400' : 'bg-rose-500'}`} />
+                  <span className="font-mono font-medium truncate">LANDING_GALERI</span>
+                </div>
+                <div className={`p-2 rounded-xl border flex items-center gap-2 ${sheetPresence?.karakter ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300' : 'bg-stone-950 border-stone-800 text-stone-400'}`}>
+                  <span className={`w-2 h-2 rounded-full ${sheetPresence?.karakter ? 'bg-emerald-400' : 'bg-rose-500'}`} />
+                  <span className="font-mono font-medium truncate">LANDING_KARAKTER</span>
+                </div>
+                <div className={`p-2 rounded-xl border flex items-center gap-2 ${sheetPresence?.reguPembina ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300' : 'bg-stone-950 border-stone-800 text-stone-400'}`}>
+                  <span className={`w-2 h-2 rounded-full ${sheetPresence?.reguPembina ? 'bg-emerald-400' : 'bg-rose-500'}`} />
+                  <span className="font-mono font-medium truncate">LANDING_REGU_PEMBINA</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Penjelasan Mengapa Tombol 1-Klik dari Web App Belum Menghasilkan Sheet */}
+            <div className="bg-amber-950/50 border border-amber-700/60 rounded-2xl p-4 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+                <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                  Mengapa Tombol 1-Klik dari Aplikasi Web Belum Memunculkan Sheet?
+                </h4>
+              </div>
+              <p className="text-[11px] text-stone-200 leading-relaxed">
+                Google Apps Script Web App yang sedang terpasang di Google masih menjalankan versi awal yang belum memiliki fungsi khusus pembuat 4 sheet landing page (server Google merespon: <em>&ldquo;Aksi tidak dikenali: SETUP_LANDING_SHEETS&rdquo;</em>).
+              </p>
+              <p className="text-[11px] text-amber-200/90 leading-relaxed">
+                Kebijakan Google Spreadsheet mewajibkan pemilik spreadsheet untuk menjalankan skrip pembuat lembar kerja secara langsung atau membuat <strong>&ldquo;Penerapan Baru (New Version)&rdquo;</strong> agar kode baru aktif di server Google.
+              </p>
+            </div>
+
+            {/* Solusi 1: Jalankan 1-Klik Langsung di Apps Script Spreadsheet (Direkomendasikan - 3 Detik Pasti Berhasil) */}
+            <div className="bg-gradient-to-br from-amber-950/60 via-stone-950 to-stone-900 border border-amber-500/50 rounded-2xl p-4 space-y-3 shadow-lg">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-amber-300 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  <span>Solusi 1 (Tercepat & 100% Berhasil): Jalankan 1-Klik di Apps Script Spreadsheet</span>
+                </h4>
+                <span className="text-[10px] bg-emerald-950 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full border border-emerald-800/60">
+                  Hanya 3 Detik
+                </span>
+              </div>
+              <p className="text-[11px] text-stone-300 leading-relaxed">
+                Cara ini langsung membuat 4 sheet di Spreadsheet Anda seketika tanpa perlu konfigurasi perizinan web app:
+              </p>
+              <ol className="list-decimal list-inside text-[11px] text-stone-200 space-y-2 pl-1 leading-relaxed">
+                <li>
+                  Buka Spreadsheet Anda (<a href={spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`} target="_blank" rel="noreferrer" className="text-amber-400 underline font-semibold">klik di sini untuk membuka</a>) &rarr; klik menu <strong>Ekstensi &gt; Apps Script</strong>.
+                </li>
+                <li>
+                  Klik tombol <strong>&ldquo;Salin Kode Skrip 1-Klik&rdquo;</strong> di bawah ini, lalu tempelkan (paste) ke editor Apps Script.
+                </li>
+                <li>
+                  Pada dropdown fungsi di atas editor (di sebelah tombol Jalankan), pilih fungsi <strong>setupLandingPageSheets</strong>.
+                </li>
+                <li>
+                  Klik tombol <strong>▷ Jalankan (Run)</strong>.
+                </li>
+                <li>
+                  <strong>Selesai!</strong> Buka kembali tab Google Spreadsheet Anda, ke-4 sheet (<code>LANDING_IDENTITAS</code>, <code>LANDING_GALERI</code>, <code>LANDING_KARAKTER</code>, <code>LANDING_REGU_PEMBINA</code>) langsung terbentuk dan terisi data lengkap!
+                </li>
+              </ol>
+
+              <div className="pt-2 border-t border-stone-800/80 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-stone-400 text-[11px]">
+                  Fungsi eksekusi: <code className="text-amber-300 font-bold">setupLandingPageSheets()</code>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const snippet = `/**
+ * SISTEM ADMINISTRASI PRAMUKA PENGGALANG
+ * Pangkalan SMP IT Albashiroh Turen
+ * Skrip Pembuat 4 Sheet Landing Page di Google Spreadsheet
+ * ID Target: ${spreadsheetId}
+ */
+
+function setupLandingPageSheets() {
+  var spreadsheetId = '${spreadsheetId}';
+  var ss;
+  try {
+    ss = SpreadsheetApp.getActiveSpreadsheet();
+  } catch (e) {}
+  if (!ss) {
+    try {
+      ss = SpreadsheetApp.openById(spreadsheetId);
+    } catch (e) {
+      Logger.log('Error openById: ' + e.message);
+    }
+  }
+  if (!ss) {
+    throw new Error('Spreadsheet dengan ID ' + spreadsheetId + ' tidak ditemukan!');
+  }
+
+  var landingDefs = [
+    {
+      name: 'LANDING_IDENTITAS',
+      headers: ['Parameter', 'Nilai', 'Kategori', 'Keterangan'],
+      rows: [
+        ['NAMA_PANGKALAN', 'Pangkalan SMP IT Albashiroh Turen', 'Identitas', 'Nama pangkalan resmi Gugus Depan'],
+        ['NAMA_SEKOLAH', 'SMP IT Albashiroh', 'Identitas', 'Nama lembaga sekolah induk'],
+        ['NOMOR_GUDEP_PA', '15.089', 'Gugus Depan', 'Nomor Gudep Satuan Putra'],
+        ['NOMOR_GUDEP_PI', '15.090', 'Gugus Depan', 'Nomor Gudep Satuan Putri'],
+        ['KWARRAN', 'Turen', 'Kwartir', 'Kwartir Ranting'],
+        ['KWARCAB', 'Kabupaten Malang', 'Kwartir', 'Kwartir Cabang'],
+        ['KWARDA', 'Jawa Timur', 'Kwartir', 'Kwartir Daerah'],
+        ['ALAMAT', 'Jl. Panglima Sudirman No. 45, Turen, Kabupaten Malang, Jawa Timur', 'Kontak', 'Alamat lengkap pangkalan'],
+        ['TELEPON', '(0341) 824555', 'Kontak', 'Nomor telepon pangkalan'],
+        ['EMAIL', 'pramuka.albashiroh@gmail.com', 'Kontak', 'Email resmi pangkalan'],
+        ['WEBSITE', 'https://smpitalbashiroh.sch.id', 'Kontak', 'Website portal resmi'],
+        ['HERO_TAGLINE', 'GERAKAN PRAMUKA SIT • GUGUS DEPAN KAB. MALANG', 'Hero Banner', 'Sub-judul motto'],
+        ['HERO_TITLE', 'Pramuka Penggalang SMP IT Albashiroh Turen', 'Hero Banner', 'Judul utama landing page'],
+        ['HERO_DESCRIPTION', 'Membina generasi muslim tangguh, mandiri, disiplin, berakhlak mulia, dan siap memimpin masa depan bangsa.', 'Hero Banner', 'Deskripsi pengantar pangkalan'],
+        ['HERO_IMAGE_URL', 'https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1200&q=80', 'Hero Banner', 'URL gambar latar hero banner']
+      ]
+    },
+    {
+      name: 'LANDING_GALERI',
+      headers: ['ID_Galeri', 'Judul_Liputan', 'Kategori', 'Nama_Kegiatan', 'Deskripsi', 'URL_Foto', 'Sasaran', 'Frekuensi', 'Tag_Warna', 'Sorotan_Highlights'],
+      rows: [
+        ['KEG-01', 'KEMAH BAKTI PENGGALANG SIT', 'Perkemahan', 'Kemah Bakti Penggalang', 'Perkemahan tahunan di Coban Rondo mengasah kemandirian, ibadah berjamaah, tali-temali, dan survival santri.', 'https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=800&q=80', 'Seluruh Santri', 'Tahunan', 'amber', 'Lokasi: Coban Rondo | Peserta: 180 Santri | Pendamping: 12 Pembina'],
+        ['KEG-02', 'PENJELAJAHAN & SURVIVAL ISLAMI', 'Jelajah Alam', 'Wide Game & Tracking', 'Uji keterampilan navigasi kompas, semapur, morse, dan tadabbur alam menyusuri lembah dan bukit Turen.', 'https://images.unsplash.com/photo-1478131143081-80f7f84ca84d?auto=format&fit=crop&w=800&q=80', 'Penggalang Rakit & Terap', 'Semesteran', 'emerald', 'Rute: 8 KM | Pos SKU: 6 Pos Uji | Nilai: Ukhuwah & Ketangkasan'],
+        ['KEG-03', 'PELANTIKAN TINGKAT RAMU & RAKIT', 'Pelantikan SKU', 'Upacara Pelantikan Kenaikan Tingkat', 'Prosesi khidmat penyematan tanda tingkat Ramu, Rakit, dan Terap di hadapan Majelis Pembimbing Gugus Depan.', 'https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1?auto=format&fit=crop&w=800&q=80', 'Santri Lulus Ujian SKU', 'Tiap Triwulan', 'blue', 'Penyemat: Ka Mabigus | Lulusan: 45 Penggalang | Target: 100% SKU']
+      ]
+    },
+    {
+      name: 'LANDING_KARAKTER',
+      headers: ['Kategori_Kode', 'Nomor_Urut', 'Istilah_Atau_Judul', 'Arti_Terjemahan', 'Penjelasan_Deskripsi', 'Ikon'],
+      rows: [
+        ['TRISATYA', '1', 'Kewajiban kepada Tuhan & NKRI', 'Menjalankan kewajibanku terhadap Tuhan Yang Maha Esa, Negara Kesatuan Republik Indonesia dan mengamalkan Pancasila', 'Dasar pengabdian spiritual dan cinta tanah air.', 'Award'],
+        ['TRISATYA', '2', 'Menolong Sesama & Membangun Bangsa', 'Menolong sesama hidup dan ikut serta membangun masyarakat', 'Kepedulian sosial kemasyarakatan.', 'Award'],
+        ['TRISATYA', '3', 'Menepati Dasa Darma', 'Menepati Dasa Darma', 'Komitmen mematuhi 10 kebajikan utama pramuka.', 'Award'],
+        ['DASADARMA', '1', 'Taqwa', 'Taqwa kepada Tuhan Yang Maha Esa', 'Menjalankan perintah dan menjauhi larangan-Nya.', 'Star'],
+        ['DASADARMA', '2', 'Cinta Alam', 'Cinta alam dan kasih sayang sesama manusia', 'Menjaga kelestarian lingkungan dan berempati.', 'Star'],
+        ['DASADARMA', '3', 'Patriot Santun', 'Patriot yang sopan dan kesatria', 'Berjiwa kesatria, membela kebenaran, tutur kata santun.', 'Star'],
+        ['KARAKTER_SIT', '1', 'Salimul Aqidah', 'Aqidah yang Bersih', 'Memiliki keyakinan tauhid yang murni, terbebas dari syirik.', 'Shield'],
+        ['KARAKTER_SIT', '2', 'Shahihul Ibadah', 'Ibadah yang Benar', 'Menjalankan ibadah sesuai sunnah Rasulullah SAW.', 'HeartHandshake'],
+        ['KARAKTER_SIT', '3', 'Matinul Khuluq', 'Akhlak yang Kokoh', 'Berakhlak mulia, berbakti kepada orang tua dan guru.', 'Sparkles']
+      ]
+    },
+    {
+      name: 'LANDING_REGU_PEMBINA',
+      headers: ['Tipe_Data', 'ID', 'Nama_Lengkap_Atau_Regu', 'Gender', 'Gelar_Atau_Pinru', 'Jabatan_Atau_Anggota', 'Kontak_Atau_Slogan', 'Email_Atau_Emoji', 'URL_Foto_Atau_Lambang', 'Pesan_Motivasi'],
+      rows: [
+        ['PEMBINA', 'PEM-01', 'Kak Ainul Yaqin, S.Pd, LG', 'Pa', 'Pembina Mahir Penggalang (KML)', 'Ketua Gugus Depan Putra', '0812-3456-7890', 'ainul.yaqin@pramuka.sch.id', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80', 'Pramuka SIT mencetak generasi rabbani yang tangguh dan mandiri.'],
+        ['PEMBINA', 'PEM-02', 'Kak Itsna Nuril Aini, S.Pd', 'Pi', 'Pembina Mahir Penggalang (KMD)', 'Ketua Gugus Depan Putri', '0813-9876-5432', 'itsna.nuril@pramuka.sch.id', 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80', 'Keanggunan akhlak dan ketangguhan kepanduan mahkota pramuka putri.'],
+        ['REGU_PA', 'REG-01', 'Regu Elang', 'Pa', 'Ahmad Fauzi', '8', 'Terbang Tinggi Pantang Menyerah', '🦅', '', ''],
+        ['REGU_PI', 'REG-02', 'Regu Melati', 'Pi', 'Fathimah Azzahra', '8', 'Harum Berakhlak Mulia', '🌸', '', '']
+      ]
+    }
+  ];
+
+  landingDefs.forEach(function(def) {
+    var sheet = ss.getSheetByName(def.name);
+    if (!sheet) {
+      sheet = ss.insertSheet(def.name);
+    }
+    sheet.getRange(1, 1, 1, def.headers.length).setValues([def.headers]);
+    sheet.getRange(1, 1, 1, def.headers.length).setBackground('#78350f').setFontColor('#ffffff').setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    if (def.rows && def.rows.length > 0 && sheet.getLastRow() === 1) {
+      sheet.getRange(2, 1, def.rows.length, def.headers.length).setValues(def.rows);
+    }
+  });
+
+  try {
+    SpreadsheetApp.getUi().alert('Selamat! 4 Sheet Landing Page (LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA) berhasil dibuat!');
+  } catch (e) {}
+  Logger.log('Sukses membuat 4 sheet landing page!');
+}`;
+                    navigator.clipboard.writeText(snippet);
+                    setCopiedScript(true);
+                    showToast('Kode setupLandingPageSheets() disalin ke clipboard!', 'success');
+                    setTimeout(() => setCopiedScript(false), 2500);
+                  }}
+                  className="px-4 py-2.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md shadow-amber-950/40"
+                >
+                  {copiedScript ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4 text-amber-200" />}
+                  <span>{copiedScript ? 'Kode Skrip Berhasil Disalin!' : 'Salin Kode Skrip 1-Klik'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Solusi 2: Sambungkan Web App Pribadi Anda (Agar Tombol di Web Bisa Terus Dipakai) */}
+            <div className="bg-stone-950 border border-emerald-700/60 rounded-2xl p-4 space-y-3.5 shadow-lg">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-emerald-400" />
+                  <span>Solusi 2: Hubungkan Web App Pribadi (Agar Tombol di Web Berfungsi Otomatis)</span>
+                </h4>
+                <span className="text-[10px] bg-emerald-950 text-emerald-300 font-bold px-2 py-0.5 rounded-full border border-emerald-800/60">
+                  Tombol 1-Klik Aktif
+                </span>
+              </div>
+              <p className="text-[11px] text-stone-300 leading-relaxed">
+                <strong className="text-amber-300">PENTING:</strong> Tombol 1-klik di aplikasi web hanya bisa menulis ke spreadsheet Anda jika diarahkan ke URL Web App hasil deploy dari akun Google Anda sendiri. Ikuti 4 langkah mudah berikut:
+              </p>
+              
+              <ol className="list-decimal list-inside text-[11px] text-stone-200 space-y-2 pl-1 leading-relaxed bg-stone-900/70 p-3 rounded-xl border border-stone-800">
+                <li>
+                  Buka editor Apps Script dari Spreadsheet Anda (<a href={spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`} target="_blank" rel="noreferrer" className="text-amber-400 underline font-semibold">klik di sini</a>).
+                </li>
+                <li>
+                  Pastikan kode skrip generator sudah ditempelkan di editor Apps Script (gunakan tombol <em>&ldquo;Salin Kode Skrip 1-Klik&rdquo;</em> di atas).
+                </li>
+                <li>
+                  Klik tombol biru <strong>Terapkan (Deploy)</strong> di pojok kanan atas:
+                  <ul className="list-disc list-inside pl-4 text-stone-300 text-[10.5px] mt-1 space-y-1">
+                    <li>Pilih <strong>Penerapan baru (New deployment)</strong>.</li>
+                    <li>Klik ikon roda gigi ⚙️ di samping kiri &rarr; pilih <strong>Aplikasi Web (Web app)</strong>.</li>
+                    <li>Isi Deskripsi: <code className="text-amber-300">Pramuka Albashiroh</code>.</li>
+                    <li><em>Jalankan sebagai</em>: <strong>Saya (email Anda)</strong>.</li>
+                    <li><em>Yang memiliki akses</em>: <strong className="text-emerald-300">Siapa saja (Anyone)</strong>.</li>
+                    <li>Klik tombol <strong>Terapkan (Deploy)</strong>.</li>
+                  </ul>
+                </li>
+                <li>
+                  Google akan menampilkan <strong>URL Aplikasi Web</strong> (berakhiran <code className="text-amber-300">/exec</code>). <strong>Salin URL tersebut</strong>, lalu tempelkan ke kolom input di bawah ini:
+                </li>
+              </ol>
+
+              {/* Input URL Web App Baru & Tombol Eksekusi Langsung */}
+              <div className="bg-stone-900 border border-emerald-800/60 rounded-xl p-3 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                  <label className="text-[11px] font-bold text-white flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-emerald-400" /> Tempelkan URL Web App Baru Anda:
+                  </label>
+                  {isDefaultGasUrl ? (
+                    <span className="text-[10px] text-amber-400 font-semibold bg-amber-950/80 px-2 py-0.5 rounded border border-amber-800/60">
+                      ⚠️ Saat ini masih URL bawaan (Read-only)
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-emerald-400 font-semibold bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800/60">
+                      ✅ URL Kustom Terdeteksi
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={inputGasUrl}
+                    onChange={(e) => setInputGasUrl(e.target.value)}
+                    placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                    className="flex-1 bg-stone-950 border border-stone-700 rounded-xl px-3 py-2 text-xs text-white placeholder-stone-500 font-mono focus:outline-none focus:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleTestGasUrl(inputGasUrl)}
+                    disabled={isTestingGas || !inputGasUrl.trim()}
+                    className="px-3 py-2 bg-stone-800 hover:bg-stone-700 disabled:opacity-50 text-stone-200 rounded-xl text-xs font-semibold border border-stone-700 transition-all flex items-center justify-center gap-1 shrink-0"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 text-sky-400 ${isTestingGas ? 'animate-spin' : ''}`} />
+                    <span>{isTestingGas ? 'Menguji...' : 'Tes URL'}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-800">
+                  <span className="text-[10px] text-stone-400">
+                    Klik tombol di samping untuk menyimpan URL sekaligus membuat 4 sheet secara otomatis &rarr;
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!inputGasUrl.trim() || !GasService.isValidGasUrl(inputGasUrl.trim())) {
+                        showToast('Tempelkan URL Web App resmi berakhiran /exec terlebih dahulu.', 'warning');
+                        return;
+                      }
+                      if (onUpdateGasWebAppUrl) {
+                        onUpdateGasWebAppUrl(inputGasUrl.trim());
+                      }
+                      await handleSetupSheets(inputGasUrl.trim());
+                    }}
+                    disabled={isSettingUpSheets || isDefaultGasUrl}
+                    className="px-4 py-2.5 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-600 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2"
+                  >
+                    <Sparkles className={`w-4 h-4 text-emerald-200 ${isSettingUpSheets ? 'animate-spin' : ''}`} />
+                    <span>{isSettingUpSheets ? 'Sedang Membuat 4 Sheet...' : 'Simpan URL & Buat 4 Sheet Sekarang'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center pt-2 border-t border-stone-800">
+              <span className="text-stone-400 text-xs">
+                Setelah menjalankan Solusi 1, klik <strong>&ldquo;Cek Status Lembar&rdquo;</strong> di atas untuk memverifikasi.
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsSheetGuideModalOpen(false)}
+                className="px-5 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 rounded-xl text-xs font-bold"
+              >
+                Tutup
               </button>
             </div>
           </div>
