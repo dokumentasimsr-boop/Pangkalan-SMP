@@ -172,10 +172,19 @@ function MainApp() {
   const hasAutoPulled = useRef(false);
   const autoSyncLock = useRef(false);
 
-  // Landing Page & Login Portal View State
+  // Landing Page & Login Portal View State:
+  // Menjadikan Landing Page (halaman publik) sebagai halaman utama yang selalu pertama kali muncul saat mengakses website ini.
   const [isViewingLanding, setIsViewingLanding] = useState<boolean>(() => {
-    const userSession = localStorage.getItem('pramuka_logged_in');
-    return userSession !== 'true';
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const viewParam = searchParams.get('view');
+      // Hanya jika URL secara khusus meminta view dashboard (?view=dashboard atau ?view=admin)
+      if (viewParam === 'dashboard' || viewParam === 'admin') {
+        return false;
+      }
+    } catch {}
+    // Default utama: SELALU tampilkan Landing Page (Halaman Publik) pertama kali saat membuka website
+    return true;
   });
 
   // Authentication State
