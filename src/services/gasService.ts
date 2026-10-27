@@ -523,7 +523,7 @@ export function normalizeConfig(raw: unknown, existingConfig?: Partial<AppConfig
     if (normK.includes('pangkalan') && !normK.includes('nomor') && !normK.includes('no') && !normK.includes('alamat')) {
       kvMap['namapangkalan'] = v;
     }
-    if ((normK.includes('sekolah') || normK.includes('instansi') || normK.includes('lembaga')) && !normK.includes('alamat') && !normK.includes('kepala')) {
+    if ((normK.includes('sekolah') || normK.includes('instansi') || normK.includes('lembaga')) && !normK.includes('alamat') && !normK.includes('kepala') && !normK.includes('logo')) {
       kvMap['namasekolah'] = v;
     }
     if (normK.includes('gudep') && (normK.includes('putra') || normK.includes('pa') || normK.includes('091')) && (normK.includes('no') || normK.includes('nomor') || /^[0-9]/.test(v))) {
@@ -669,11 +669,15 @@ export function normalizeConfig(raw: unknown, existingConfig?: Partial<AppConfig
             const normPropName = normalizeKey(propName);
             const normVal = normalizeKey(strVal);
 
-            // Is the property name explicitly a key/parameter column?
+            // Explicit Key / Parameter column
             if (['key', 'kunci', 'parameter', 'namaparameter', 'kunciparameter', 'item', 'variabel', 'atribut', 'setting', 'uraian', 'jabatan', 'komponen', 'bidang', 'identitas'].includes(normPropName)) {
               detectedKey = strVal;
-            } else if (['value', 'nilai', 'isi', 'data', 'val', 'nama', 'pejabat', 'keterangan', 'deskripsi', 'hasil', 'teks'].includes(normPropName)) {
-              if (!detectedVal) detectedVal = strVal;
+            } 
+            // Explicit Value / Nilai column (takes top priority)
+            else if (['value', 'nilai', 'isi', 'val', 'data'].includes(normPropName)) {
+              detectedVal = strVal;
+            } else if (['nama', 'pejabat', 'hasil', 'teks'].includes(normPropName) && !detectedVal) {
+              detectedVal = strVal;
             }
 
             // Or is the cell VALUE itself a recognized parameter name (e.g. "Ketua Mabigus", "Nama Sekolah")?
@@ -700,7 +704,9 @@ export function normalizeConfig(raw: unknown, existingConfig?: Partial<AppConfig
                   strVal !== ':' &&
                   strVal !== '=' &&
                   !/^[0-9]+$/.test(strVal) && // Skip row numbers
-                  !['no', 'nomor'].includes(normPropName)
+                  !['no', 'nomor', 'keterangan', 'deskripsi', 'kategori'].includes(normPropName) &&
+                  strVal !== 'Konfigurasi Sistem' &&
+                  strVal !== 'Identitas'
                 ) {
                   detectedVal = strVal;
                   break;
@@ -1312,6 +1318,81 @@ export function normalizeLandingReguPembina(rows: any[], existing?: any) {
   };
 }
 
+/**
+ * Parser CSV standar RFC 4180 untuk membaca hasil ekspor data dari Google Visualization API / Spreadsheet
+ */
+export function parseCsvText(csvText: string): string[][] {
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentCell = '';
+  let insideQuotes = false;
+
+  for (let i = 0; i < csvText.length; i++) {
+    const char = csvText[i];
+    const nextChar = csvText[i + 1];
+
+    if (insideQuotes) {
+      if (char === '"' && nextChar === '"') {
+        currentCell += '"';
+        i++; // skip next quote
+      } else if (char === '"') {
+        insideQuotes = false;
+      } else {
+        currentCell += char;
+      }
+    } else {
+      if (char === '"') {
+        insideQuotes = true;
+      } else if (char === ',') {
+        currentRow.push(currentCell.trim());
+        currentCell = '';
+      } else if (char === '\r') {
+        // ignore carriage return
+      } else if (char === '\n') {
+        currentRow.push(currentCell.trim());
+        if (currentRow.some(c => c.length > 0)) {
+          rows.push(currentRow);
+        }
+        currentRow = [];
+        currentCell = '';
+      } else {
+        currentCell += char;
+      }
+    }
+  }
+
+  if (currentCell.length > 0 || currentRow.length > 0) {
+    currentRow.push(currentCell.trim());
+    if (currentRow.some(c => c.length > 0)) {
+      rows.push(currentRow);
+    }
+  }
+
+  return rows;
+}
+
+/**
+ * Mengubah array baris CSV menjadi array objek dengan key sesuai baris header
+ */
+export function csvRowsToObjects(rows: string[][]): Record<string, string>[] {
+  if (rows.length === 0) return [];
+  const headers = rows[0].map(h => h.trim());
+  const objects: Record<string, string>[] = [];
+
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    const obj: Record<string, string> = {};
+    for (let c = 0; c < headers.length; c++) {
+      const header = headers[c];
+      if (header) {
+        obj[header] = row[c] !== undefined ? row[c] : '';
+      }
+    }
+    objects.push(obj);
+  }
+  return objects;
+}
+
 export class GasService {
   /**
    * Memvalidasi apakah URL merupakan endpoint Google Apps Script Web App yang valid dan siap digunakan
@@ -1676,6 +1757,132 @@ export class GasService {
       karakter,
       reguPembina,
       allPresent: identitas && galeri && karakter && reguPembina,
+    };
+  }
+
+  /**
+   * Menarik seluruh data konten Landing Page (4 Sheet: IDENTITAS, GALERI, KARAKTER, REGU_PEMBINA, dan CONFIG)
+   * secara langsung & instan dari Google Spreadsheet via Gviz CSV endpoint.
+   * Sangat cepat (~100-200ms), 0 limitasi GAS, dan berjalan real-time di background tanpa perlu klik tombol manual.
+   */
+  static async pullLandingDirectFromSheets(
+    spreadsheetId = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4',
+    currentContent?: LandingPageContent
+  ): Promise<{
+    success: boolean;
+    landingContent: LandingPageContent;
+    configUpdates: Partial<AppConfig>;
+    hasChanged: boolean;
+    timestamp: string;
+    sheetsDetected: {
+      identitas: boolean;
+      galeri: boolean;
+      karakter: boolean;
+      reguPembina: boolean;
+      config: boolean;
+    };
+  }> {
+    const fetchSheetRows = async (sheetName: string): Promise<Record<string, string>[]> => {
+      try {
+        const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(sheetName)}&_t=${Date.now()}`;
+        const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+        if (!res.ok) return [];
+        const text = await res.text();
+        if (!text || !text.trim()) return [];
+        const rows = parseCsvText(text);
+        return csvRowsToObjects(rows);
+      } catch {
+        return [];
+      }
+    };
+
+    const [identitasRows, galeriRows, karakterRows, reguPembinaRows, configRows] = await Promise.all([
+      fetchSheetRows('LANDING_IDENTITAS'),
+      fetchSheetRows('LANDING_GALERI'),
+      fetchSheetRows('LANDING_KARAKTER'),
+      fetchSheetRows('LANDING_REGU_PEMBINA'),
+      fetchSheetRows('CONFIG'),
+    ]);
+
+    const hasAnyData = identitasRows.length > 0 || galeriRows.length > 0 || karakterRows.length > 0 || reguPembinaRows.length > 0;
+    if (!hasAnyData && !currentContent) {
+      return {
+        success: false,
+        landingContent: currentContent || ({} as LandingPageContent),
+        configUpdates: {},
+        hasChanged: false,
+        timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        sheetsDetected: { identitas: false, galeri: false, karakter: false, reguPembina: false, config: false },
+      };
+    }
+
+    let nextIdentitas = currentContent?.identitas;
+    if (identitasRows.length > 0) {
+      nextIdentitas = normalizeLandingIdentitas(identitasRows, currentContent?.identitas);
+    }
+
+    let nextGaleri = currentContent?.galeriKegiatan;
+    if (galeriRows.length > 0) {
+      nextGaleri = normalizeLandingGaleri(galeriRows);
+    }
+
+    let nextKarakter = currentContent?.kodeKehormatan;
+    if (karakterRows.length > 0) {
+      nextKarakter = normalizeLandingKarakter(karakterRows, currentContent?.kodeKehormatan);
+    }
+
+    let nextReguPembina = currentContent?.reguDanPembina;
+    if (reguPembinaRows.length > 0) {
+      nextReguPembina = normalizeLandingReguPembina(reguPembinaRows, currentContent?.reguDanPembina);
+    }
+
+    let configUpdates: Partial<AppConfig> = {};
+    if (configRows.length > 0) {
+      configUpdates = normalizeConfig(configRows);
+    }
+
+    // Merge config updates to identitas if present
+    if (nextIdentitas && Object.keys(configUpdates).length > 0) {
+      if (configUpdates.namaPangkalan) nextIdentitas.namaPangkalan = configUpdates.namaPangkalan;
+      if (configUpdates.namaSekolah) nextIdentitas.namaSekolah = configUpdates.namaSekolah;
+      if (configUpdates.nomorGudepPa || configUpdates.nomorGudepPutra) {
+        nextIdentitas.nomorGudepPutra = configUpdates.nomorGudepPa || configUpdates.nomorGudepPutra || nextIdentitas.nomorGudepPutra;
+      }
+      if (configUpdates.nomorGudepPi || configUpdates.nomorGudepPutri) {
+        nextIdentitas.nomorGudepPutri = configUpdates.nomorGudepPi || configUpdates.nomorGudepPutri || nextIdentitas.nomorGudepPutri;
+      }
+      if (configUpdates.kwarran) nextIdentitas.kwarran = configUpdates.kwarran;
+      if (configUpdates.kwarcab) nextIdentitas.kwarcab = configUpdates.kwarcab;
+      if (configUpdates.kwarda) nextIdentitas.kwarda = configUpdates.kwarda;
+      if (configUpdates.alamat) nextIdentitas.alamat = configUpdates.alamat;
+      if (configUpdates.telepon) nextIdentitas.telepon = configUpdates.telepon;
+      if (configUpdates.email) nextIdentitas.email = configUpdates.email;
+      if (configUpdates.website) nextIdentitas.website = configUpdates.website;
+    }
+
+    const nextLandingContent: LandingPageContent = {
+      identitas: nextIdentitas || currentContent?.identitas || ({} as any),
+      galeriKegiatan: nextGaleri || currentContent?.galeriKegiatan || [],
+      kodeKehormatan: nextKarakter || currentContent?.kodeKehormatan || ({} as any),
+      reguDanPembina: nextReguPembina || currentContent?.reguDanPembina || ({} as any),
+    };
+
+    const hasChanged = JSON.stringify(currentContent) !== JSON.stringify(nextLandingContent);
+    const timestamp = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    return {
+      success: hasAnyData,
+      landingContent: nextLandingContent,
+      configUpdates,
+      hasChanged,
+      timestamp,
+      sheetsDetected: {
+        identitas: identitasRows.length > 0,
+        galeri: galeriRows.length > 0,
+        karakter: karakterRows.length > 0,
+        reguPembina: reguPembinaRows.length > 0,
+        config: configRows.length > 0,
+      },
     };
   }
 

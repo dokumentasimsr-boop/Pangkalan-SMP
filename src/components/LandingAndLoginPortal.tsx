@@ -45,6 +45,9 @@ interface LandingAndLoginPortalProps {
   onEnterAsGuest: () => void;
   onContinueToDashboard: () => void;
   isSyncingGas?: boolean;
+  isLiveSyncingGas?: boolean;
+  lastLiveSyncTime?: string;
+  onRefreshLiveSync?: () => void;
 }
 
 export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
@@ -56,6 +59,9 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
   onEnterAsGuest,
   onContinueToDashboard,
   isSyncingGas = false,
+  isLiveSyncingGas = false,
+  lastLiveSyncTime,
+  onRefreshLiveSync,
 }) => {
   const content = landingContent || defaultLandingContent;
   const [username, setUsername] = useState('');
@@ -228,8 +234,27 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
             </button>
           </div>
 
-          {/* Right Action: Login / Dashboard Button */}
+          {/* Right Action: Live Sync Status & Login / Dashboard Button */}
           <div className="flex items-center gap-2.5">
+            {/* Live Sync Real-Time Status Pill */}
+            <div
+              className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs shadow-inner cursor-default"
+              title="Website ini otomatis menyinkronkan data dari Google Spreadsheet saat ada perubahan."
+            >
+              <span className="relative flex h-2 w-2">
+                {isLiveSyncingGas && (
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                )}
+                <span className={`relative inline-flex rounded-full h-2 w-2 ${isLiveSyncingGas ? 'bg-amber-400' : 'bg-emerald-400'}`}></span>
+              </span>
+              <span className="font-semibold text-[11px]">
+                {isLiveSyncingGas ? 'Sinkronisasi...' : 'Live Sync Spreadsheet'}
+              </span>
+              {lastLiveSyncTime && (
+                <span className="text-[10px] text-emerald-400/80 font-mono hidden xl:inline">({lastLiveSyncTime})</span>
+              )}
+            </div>
+
             {currentUser ? (
               <button
                 onClick={onContinueToDashboard}
@@ -1075,6 +1100,33 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
           </div>
         </div>
       </footer>
+
+      {/* Floating Real-Time Spreadsheet Live Sync Badge */}
+      <div className="fixed bottom-4 right-4 z-30 hidden sm:flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-stone-900/90 backdrop-blur-md border border-stone-700/80 text-xs shadow-2xl text-stone-200">
+        <span className="relative flex h-2 w-2">
+          {isLiveSyncingGas && (
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          )}
+          <span className={`relative inline-flex rounded-full h-2 w-2 ${isLiveSyncingGas ? 'bg-amber-400' : 'bg-emerald-400'}`}></span>
+        </span>
+        <span className="text-[11px] font-medium">
+          {isLiveSyncingGas ? 'Memperbarui dari Spreadsheet...' : 'Tersinkron Otomatis dari Spreadsheet'}
+        </span>
+        {lastLiveSyncTime && (
+          <span className="text-[10px] text-stone-400 font-mono border-l border-stone-700 pl-2">{lastLiveSyncTime}</span>
+        )}
+        {onRefreshLiveSync && (
+          <button
+            type="button"
+            onClick={onRefreshLiveSync}
+            disabled={isLiveSyncingGas}
+            className="text-[10px] text-amber-400 hover:text-amber-300 font-semibold cursor-pointer ml-1 hover:underline disabled:opacity-50"
+            title="Periksa perubahan spreadsheet sekarang"
+          >
+            Cek Sekarang
+          </button>
+        )}
+      </div>
     </div>
   );
 };

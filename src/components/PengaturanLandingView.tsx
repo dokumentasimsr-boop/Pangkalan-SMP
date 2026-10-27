@@ -453,7 +453,7 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
                 </span>
               </div>
               <p className="text-xs text-stone-300 mt-1 max-w-2xl leading-relaxed">
-                Setiap sub-tab pada menu ini tersimpan ke lembar kerjanya masing-masing di Spreadsheet. Jika Anda mengubah teks atau foto langsung di spreadsheet, klik <strong>&ldquo;Tarik Perubahan dari Spreadsheet&rdquo;</strong> untuk memperbarui tampilan web secara live.
+                Setiap sub-tab pada menu ini <strong>tersinkronisasi secara otomatis</strong> dengan Google Spreadsheet. Apabila ada perubahan data, nama, atau foto langsung di spreadsheet Anda, tampilan halaman Landing Page akan langsung otomatis diperbarui secara real-time di background tanpa perlu menekan tombol manual!
               </p>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-2.5 text-xs">
                 <span className="font-mono text-[11px] text-amber-300 bg-stone-950/90 px-2.5 py-1 rounded-lg border border-amber-800/50 flex items-center gap-1.5 shadow-inner">

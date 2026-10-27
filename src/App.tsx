@@ -165,7 +165,12 @@ function MainApp() {
 
   // Sync State
   const [isSyncingGas, setIsSyncingGas] = useState(false);
+  const [isLiveSyncingGas, setIsLiveSyncingGas] = useState(false);
+  const [lastLiveSyncTime, setLastLiveSyncTime] = useState<string>(() => {
+    return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  });
   const hasAutoPulled = useRef(false);
+  const autoSyncLock = useRef(false);
 
   // Landing Page & Login Portal View State
   const [isViewingLanding, setIsViewingLanding] = useState<boolean>(() => {
@@ -935,6 +940,84 @@ function MainApp() {
     }
   }, [config.gasWebAppUrl, config.autoSyncOnStart, handlePullFromGas]);
 
+  // Real-Time Background Synchronization: Automatically pulls fresh spreadsheet data for Landing Page
+  const performSilentLandingSync = useCallback(async (isManualTrigger = false) => {
+    if (autoSyncLock.current) return;
+    autoSyncLock.current = true;
+    setIsLiveSyncingGas(true);
+
+    try {
+      const targetSpreadsheetId = config.googleSpreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+      const result = await GasService.pullLandingDirectFromSheets(targetSpreadsheetId, landingContent);
+
+      if (result.success) {
+        setLastLiveSyncTime(result.timestamp);
+
+        if (result.hasChanged) {
+          // Spreadsheet content has changed! Update landingContent seamlessly
+          setLandingContent(result.landingContent);
+          localStorage.setItem('pramuka_landing_content', JSON.stringify(result.landingContent));
+
+          // Also update config if any parameters were modified
+          if (result.configUpdates && Object.keys(result.configUpdates).length > 0) {
+            setConfig(prev => {
+              const updatedConfig = {
+                ...prev,
+                ...result.configUpdates,
+                lastSyncTime: result.timestamp,
+              };
+              localStorage.setItem('pramuka_config', JSON.stringify(updatedConfig));
+              return updatedConfig;
+            });
+          }
+
+          showToast('✨ Konten Landing Page otomatis diperbarui langsung dari Google Spreadsheet!', 'success');
+        } else if (isManualTrigger) {
+          showToast('Konten Landing Page sudah yang paling mutakhir sesuai Google Spreadsheet.', 'info');
+        }
+      }
+    } catch (err) {
+      // Silent error: do not disrupt the visitor/user
+      console.warn('Background auto-sync warning:', err);
+    } finally {
+      setIsLiveSyncingGas(false);
+      autoSyncLock.current = false;
+    }
+  }, [config.googleSpreadsheetId, landingContent, showToast]);
+
+  // Trigger 1: Initial silent sync on mount
+  useEffect(() => {
+    performSilentLandingSync();
+  }, [performSilentLandingSync]);
+
+  // Trigger 2: Periodic background poller every 20 seconds
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        performSilentLandingSync();
+      }
+    }, 20000);
+
+    return () => clearInterval(timer);
+  }, [performSilentLandingSync]);
+
+  // Trigger 3: Instant sync on Tab/Window Focus (e.g. when user switches back from Google Spreadsheet tab)
+  useEffect(() => {
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible') {
+        performSilentLandingSync();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
+  }, [performSilentLandingSync]);
+
   // Role Switcher for easy testing
   const handleSwitchRole = (newRole: UserRole) => {
     const matchingUser = users.find(u => u.role === newRole) || {
@@ -1013,6 +1096,9 @@ function MainApp() {
           setIsViewingLanding(false);
         }}
         isSyncingGas={isSyncingGas}
+        isLiveSyncingGas={isLiveSyncingGas}
+        lastLiveSyncTime={lastLiveSyncTime}
+        onRefreshLiveSync={() => performSilentLandingSync(true)}
       />
     );
   }
