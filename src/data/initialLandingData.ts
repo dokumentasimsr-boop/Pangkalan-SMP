@@ -9,8 +9,8 @@ export const defaultLandingContent: LandingPageContent = {
   identitas: {
     namaPangkalan: 'PANGKALAN SMP IT ALBASHIROH TUREN',
     namaSekolah: 'SMP IT ALBASHIROH TUREN',
-    nomorGudepPutra: '24.081',
-    nomorGudepPutri: '24.082',
+    nomorGudepPutra: '14.213',
+    nomorGudepPutri: '14.214',
     kwarran: 'Turen',
     kwarcab: 'Malang',
     kwarda: 'Jawa Timur',
@@ -149,9 +149,9 @@ export const defaultLandingContent: LandingPageContent = {
   },
   reguDanPembina: {
     namaPasukanPutra: 'Pasukan Penggalang Putra',
-    noGudepPutra: '24.081',
+    noGudepPutra: '14.213',
     namaPasukanPutri: 'Pasukan Penggalang Putri',
-    noGudepPutri: '24.082',
+    noGudepPutri: '14.214',
     reguPutra: [
       { id: 'RP-01', nama: 'Regu Garuda', gender: 'Pa', semboyan: 'Gagah Berani Menatap Masa Depan', pinru: 'Ahmad Fahri', jumlahAnggota: 8, iconEmoji: '🦅', lambangUrl: '' },
       { id: 'RP-02', nama: 'Regu Rajawali', gender: 'Pa', semboyan: 'Terbang Tinggi Meraih Ridho Ilahi', pinru: 'M. Rizqi Pratama', jumlahAnggota: 8, iconEmoji: '⚡', lambangUrl: '' },
