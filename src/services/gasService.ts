@@ -1145,8 +1145,8 @@ export function normalizeLandingIdentitas(raw: any, existingIdentitas?: any) {
   return {
     namaPangkalan: dict['namapangkalan'] || dict['namasekolah'] || existingIdentitas?.namaPangkalan || 'Pangkalan SMP IT Albashiroh Turen',
     namaSekolah: dict['namasekolah'] || dict['namapangkalan'] || existingIdentitas?.namaSekolah || 'SMP IT Albashiroh',
-    nomorGudepPutra: dict['nomorgudeppa'] || dict['nomorgudepputra'] || existingIdentitas?.nomorGudepPutra || '15.089',
-    nomorGudepPutri: dict['nomorgudeppi'] || dict['nomorgudepputri'] || existingIdentitas?.nomorGudepPutri || '15.090',
+    nomorGudepPutra: dict['nomorgudeppa'] || dict['nomorgudepputra'] || existingIdentitas?.nomorGudepPutra || '14.213',
+    nomorGudepPutri: dict['nomorgudeppi'] || dict['nomorgudepputri'] || existingIdentitas?.nomorGudepPutri || '14.214',
     kwarran: dict['kwarran'] || existingIdentitas?.kwarran || 'Turen',
     kwarcab: dict['kwarcab'] || existingIdentitas?.kwarcab || 'Kabupaten Malang',
     kwarda: dict['kwarda'] || existingIdentitas?.kwarda || 'Jawa Timur',
@@ -1309,9 +1309,9 @@ export function normalizeLandingReguPembina(rows: any[], existing?: any) {
 
   return {
     namaPasukanPutra: existing?.namaPasukanPutra || 'Pasukan Penggalang Putra',
-    noGudepPutra: existing?.noGudepPutra || '15.089',
+    noGudepPutra: existing?.noGudepPutra || '14.213',
     namaPasukanPutri: existing?.namaPasukanPutri || 'Pasukan Penggalang Putri',
-    noGudepPutri: existing?.noGudepPutri || '15.090',
+    noGudepPutri: existing?.noGudepPutri || '14.214',
     pembinaList: pembinaList.length > 0 ? pembinaList : (existing?.pembinaList || []),
     reguPutra: reguPutra.length > 0 ? reguPutra : (existing?.reguPutra || []),
     reguPutri: reguPutri.length > 0 ? reguPutri : (existing?.reguPutri || []),
@@ -1858,6 +1858,14 @@ export class GasService {
       if (configUpdates.telepon) nextIdentitas.telepon = configUpdates.telepon;
       if (configUpdates.email) nextIdentitas.email = configUpdates.email;
       if (configUpdates.website) nextIdentitas.website = configUpdates.website;
+    }
+
+    if (nextReguPembina) {
+      nextReguPembina = {
+        ...nextReguPembina,
+        noGudepPutra: nextIdentitas?.nomorGudepPutra || configUpdates.nomorGudepPa || configUpdates.nomorGudepPutra || '14.213',
+        noGudepPutri: nextIdentitas?.nomorGudepPutri || configUpdates.nomorGudepPi || configUpdates.nomorGudepPutri || '14.214',
+      };
     }
 
     const nextLandingContent: LandingPageContent = {

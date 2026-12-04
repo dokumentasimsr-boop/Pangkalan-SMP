@@ -180,7 +180,7 @@ export const defaultLandingContent: LandingPageContent = {
         id: 'PEM-L02',
         nama: 'Kak Itsna, S.Pd.',
         gelar: 'KMD (Kursus Pembina Mahir Tingkat Dasar)',
-        jabatan: 'Pembina Satuan Putri Gugus Depan 24.082',
+        jabatan: 'Pembina Satuan Putri Gugus Depan 14.214',
         gender: 'Pi',
         kontak: '085712345678',
         email: 'itsna.scout@gmail.com',

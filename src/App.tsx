@@ -187,10 +187,22 @@ function MainApp() {
     return true;
   });
 
-  // Authentication State
+  // Authentication State: wajib memasukkan username & kata sandi untuk mengakses Halaman Admin
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+
   const [currentUser, setCurrentUser] = useState<User>(() => {
     const saved = localStorage.getItem('pramuka_current_user');
-    return saved ? JSON.parse(saved) : initialUsers[0];
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved) as User;
+        if (parsed && parsed.id !== 'USR-GUEST' && parsed.username !== 'tamu') {
+          return parsed;
+        }
+      } catch {}
+    }
+    localStorage.removeItem('pramuka_current_user');
+    localStorage.removeItem('pramuka_logged_in');
+    return initialUsers[0];
   });
 
   const [users, setUsers] = useState<User[]>(() => {
@@ -211,6 +223,16 @@ function MainApp() {
         if (!parsed.gasWebAppUrl || !parsed.gasWebAppUrl.trim() || parsed.gasWebAppUrl.includes('AKfycbx...')) {
           parsed.gasWebAppUrl = DEFAULT_GAS_URL;
           parsed.googleSheetWebAppUrl = DEFAULT_GAS_URL;
+        }
+        const stalePa = !parsed.nomorGudepPutra || ['24.081', '15.089'].includes(parsed.nomorGudepPutra);
+        const stalePi = !parsed.nomorGudepPutri || ['24.082', '15.090'].includes(parsed.nomorGudepPutri);
+        if (stalePa || ['24.081', '15.089'].includes(parsed.nomorGudepPa)) {
+          parsed.nomorGudepPutra = '14.213';
+          parsed.nomorGudepPa = '14.213';
+        }
+        if (stalePi || ['24.082', '15.090'].includes(parsed.nomorGudepPi)) {
+          parsed.nomorGudepPutri = '14.214';
+          parsed.nomorGudepPi = '14.214';
         }
         localStorage.setItem('pramuka_config', JSON.stringify(parsed));
         return parsed;
@@ -306,7 +328,31 @@ function MainApp() {
     const saved = localStorage.getItem('pramuka_landing_content');
     if (saved) {
       try {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved) as LandingPageContent;
+        const legacyDefaults = ['24.081', '24.082', '15.089', '15.090', ''];
+        if (parsed.identitas) {
+          if (legacyDefaults.includes(parsed.identitas.nomorGudepPutra || '')) {
+            parsed.identitas.nomorGudepPutra = '14.213';
+          }
+          if (legacyDefaults.includes(parsed.identitas.nomorGudepPutri || '')) {
+            parsed.identitas.nomorGudepPutri = '14.214';
+          }
+        }
+        if (parsed.reguDanPembina) {
+          if (legacyDefaults.includes(parsed.reguDanPembina.noGudepPutra || '')) {
+            parsed.reguDanPembina.noGudepPutra = '14.213';
+          }
+          if (legacyDefaults.includes(parsed.reguDanPembina.noGudepPutri || '')) {
+            parsed.reguDanPembina.noGudepPutri = '14.214';
+          }
+          if (Array.isArray(parsed.reguDanPembina.pembinaList)) {
+            parsed.reguDanPembina.pembinaList = parsed.reguDanPembina.pembinaList.map((p) => ({
+              ...p,
+              jabatan: (p.jabatan || '').replace(/24\.081|15\.089/g, '14.213').replace(/24\.082|15\.090/g, '14.214'),
+            }));
+          }
+        }
+        return parsed;
       } catch {}
     }
     return defaultLandingContent;
@@ -635,8 +681,8 @@ function MainApp() {
 
         const nextReguDanPembina = {
           ...prev.reguDanPembina,
-          noGudepPutra: pulled.config?.nomorGudepPa || pulled.config?.nomorGudepPutra || prev.reguDanPembina.noGudepPutra,
-          noGudepPutri: pulled.config?.nomorGudepPi || pulled.config?.nomorGudepPutri || prev.reguDanPembina.noGudepPutri,
+          noGudepPutra: pulled.config?.nomorGudepPa || pulled.config?.nomorGudepPutra || nextIdentitas.nomorGudepPutra || '14.213',
+          noGudepPutri: pulled.config?.nomorGudepPi || pulled.config?.nomorGudepPutri || nextIdentitas.nomorGudepPutri || '14.214',
           reguPutra: nextReguPutra,
           reguPutri: nextReguPutri,
           pembinaList: nextPembinaList,
@@ -1043,6 +1089,7 @@ function MainApp() {
 
   const handleLogout = () => {
     localStorage.removeItem('pramuka_logged_in');
+    setIsAuthenticated(false);
     setIsViewingLanding(true);
     showToast('Anda telah keluar dari sesi administrasi.', 'info');
   };
@@ -1073,35 +1120,22 @@ function MainApp() {
     users: users.length,
   };
 
-  if (isViewingLanding) {
+  if (isViewingLanding || !isAuthenticated) {
     return (
       <LandingAndLoginPortal
         config={config}
         landingContent={landingContent}
         users={users}
-        currentUser={currentUser}
+        isAuthenticated={isAuthenticated}
         onLoginSuccess={(loggedInUser) => {
           setCurrentUser(loggedInUser);
+          setIsAuthenticated(true);
           localStorage.setItem('pramuka_logged_in', 'true');
           setIsViewingLanding(false);
           showToast(`Selamat datang kembali, ${loggedInUser.nama}! (${loggedInUser.role})`, 'success');
         }}
-        onEnterAsGuest={() => {
-          const guestUser: User = {
-            id: 'USR-GUEST',
-            username: 'tamu',
-            nama: 'Tamu Peninjau',
-            role: 'PEMBINA',
-            status: 'Aktif',
-            terakhirLogin: 'Baru saja',
-          };
-          setCurrentUser(guestUser);
-          localStorage.setItem('pramuka_logged_in', 'true');
-          setIsViewingLanding(false);
-          showToast('Masuk dalam Mode Tamu (Peninjau).', 'info');
-        }}
         onContinueToDashboard={() => {
-          localStorage.setItem('pramuka_logged_in', 'true');
+          if (!isAuthenticated) return;
           setIsViewingLanding(false);
         }}
         isSyncingGas={isSyncingGas}

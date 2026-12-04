@@ -154,8 +154,8 @@ function setupEntireDatabase(payload) {
       data: [
         ["NAMA_PANGKALAN", "Pangkalan SMP IT Albashiroh Turen", "Identitas", "Nama pangkalan resmi Gugus Depan"],
         ["NAMA_SEKOLAH", "SMP IT Albashiroh", "Identitas", "Nama lembaga sekolah induk"],
-        ["NOMOR_GUDEP_PA", "15.089", "Gugus Depan", "Nomor Gudep Satuan Putra"],
-        ["NOMOR_GUDEP_PI", "15.090", "Gugus Depan", "Nomor Gudep Satuan Putri"],
+        ["NOMOR_GUDEP_PA", "14.213", "Gugus Depan", "Nomor Gudep Satuan Putra"],
+        ["NOMOR_GUDEP_PI", "14.214", "Gugus Depan", "Nomor Gudep Satuan Putri"],
         ["KWARRAN", "Turen", "Kwartir", "Kwartir Ranting"],
         ["KWARCAB", "Kabupaten Malang", "Kwartir", "Kwartir Cabang"],
         ["KWARDA", "Jawa Timur", "Kwartir", "Kwartir Daerah"],
@@ -282,8 +282,8 @@ function setupLandingPageSheets(payload) {
       data: [
         ["NAMA_PANGKALAN", "Pangkalan SMP IT Albashiroh Turen", "Identitas", "Nama pangkalan resmi Gugus Depan"],
         ["NAMA_SEKOLAH", "SMP IT Albashiroh", "Identitas", "Nama lembaga sekolah induk"],
-        ["NOMOR_GUDEP_PA", "15.089", "Gugus Depan", "Nomor Gudep Satuan Putra"],
-        ["NOMOR_GUDEP_PI", "15.090", "Gugus Depan", "Nomor Gudep Satuan Putri"],
+        ["NOMOR_GUDEP_PA", "14.213", "Gugus Depan", "Nomor Gudep Satuan Putra"],
+        ["NOMOR_GUDEP_PI", "14.214", "Gugus Depan", "Nomor Gudep Satuan Putri"],
         ["KWARRAN", "Turen", "Kwartir", "Kwartir Ranting"],
         ["KWARCAB", "Kabupaten Malang", "Kwartir", "Kwartir Cabang"],
         ["KWARDA", "Jawa Timur", "Kwartir", "Kwartir Daerah"],

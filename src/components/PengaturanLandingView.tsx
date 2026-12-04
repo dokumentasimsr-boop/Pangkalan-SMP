@@ -786,7 +786,7 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
                         })
                       }
                       className="w-full px-3 py-2.5 bg-stone-950 border border-stone-700 rounded-xl text-white font-mono text-center font-bold text-amber-400"
-                      placeholder="24.081"
+                      placeholder="14.213"
                     />
                   </div>
                   <div>
@@ -803,7 +803,7 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
                         })
                       }
                       className="w-full px-3 py-2.5 bg-stone-950 border border-stone-700 rounded-xl text-white font-mono text-center font-bold text-emerald-400"
-                      placeholder="24.082"
+                      placeholder="14.214"
                     />
                   </div>
                 </div>
@@ -1564,7 +1564,7 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-white">Pasukan Penggalang Putra</h3>
-                    <p className="text-xs text-amber-400 font-semibold">Gudep {formData.reguDanPembina.noGudepPutra || '24.081'}</p>
+                    <p className="text-xs text-amber-400 font-semibold">Gudep {formData.reguDanPembina.noGudepPutra || '14.213'}</p>
                   </div>
                 </div>
 
@@ -1666,7 +1666,7 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-white">Pasukan Penggalang Putri</h3>
-                    <p className="text-xs text-emerald-400 font-semibold">Gudep {formData.reguDanPembina.noGudepPutri || '24.082'}</p>
+                    <p className="text-xs text-emerald-400 font-semibold">Gudep {formData.reguDanPembina.noGudepPutri || '14.214'}</p>
                   </div>
                 </div>
 
@@ -2795,8 +2795,8 @@ function setupLandingPageSheets() {
       rows: [
         ['NAMA_PANGKALAN', 'Pangkalan SMP IT Albashiroh Turen', 'Identitas', 'Nama pangkalan resmi Gugus Depan'],
         ['NAMA_SEKOLAH', 'SMP IT Albashiroh', 'Identitas', 'Nama lembaga sekolah induk'],
-        ['NOMOR_GUDEP_PA', '15.089', 'Gugus Depan', 'Nomor Gudep Satuan Putra'],
-        ['NOMOR_GUDEP_PI', '15.090', 'Gugus Depan', 'Nomor Gudep Satuan Putri'],
+        ['NOMOR_GUDEP_PA', '14.213', 'Gugus Depan', 'Nomor Gudep Satuan Putra'],
+        ['NOMOR_GUDEP_PI', '14.214', 'Gugus Depan', 'Nomor Gudep Satuan Putri'],
         ['KWARRAN', 'Turen', 'Kwartir', 'Kwartir Ranting'],
         ['KWARCAB', 'Kabupaten Malang', 'Kwartir', 'Kwartir Cabang'],
         ['KWARDA', 'Jawa Timur', 'Kwartir', 'Kwartir Daerah'],

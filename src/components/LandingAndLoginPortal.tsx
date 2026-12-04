@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Lock,
   User as UserIcon,
@@ -6,7 +6,6 @@ import {
   Shield,
   CheckCircle2,
   AlertCircle,
-  Sparkles,
   Tent,
   Compass,
   Award,
@@ -22,14 +21,12 @@ import {
   Eye,
   EyeOff,
   LogIn,
-  ChevronRight,
   Star,
   Heart,
   Flame,
   Radio,
   ExternalLink,
   RefreshCw,
-  Home,
   MessageSquare,
 } from 'lucide-react';
 import { AppConfig, User, UserRole, LandingPageContent } from '../types';
@@ -40,9 +37,8 @@ interface LandingAndLoginPortalProps {
   config: AppConfig;
   landingContent?: LandingPageContent;
   users: User[];
-  currentUser: User | null;
+  isAuthenticated?: boolean;
   onLoginSuccess: (user: User) => void;
-  onEnterAsGuest: () => void;
   onContinueToDashboard: () => void;
   isSyncingGas?: boolean;
   isLiveSyncingGas?: boolean;
@@ -54,9 +50,8 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
   config,
   landingContent,
   users,
-  currentUser,
+  isAuthenticated = false,
   onLoginSuccess,
-  onEnterAsGuest,
   onContinueToDashboard,
   isSyncingGas = false,
   isLiveSyncingGas = false,
@@ -68,12 +63,14 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [loginInfoMsg, setLoginInfoMsg] = useState('');
   const [activeTab, setActiveTab] = useState<'beranda' | 'kegiatan' | 'karakter' | 'regu' | 'login'>('beranda');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const usernameInputRef = useRef<HTMLInputElement>(null);
 
   const pangkalanName = content.identitas.namaPangkalan || config.namaPangkalan || 'PANGKALAN SMP IT ALBASHIROH TUREN';
-  const gudepPa = content.identitas.nomorGudepPutra || config.nomorGudepPutra || config.nomorGudepPa || '24.081';
-  const gudepPi = content.identitas.nomorGudepPutri || config.nomorGudepPutri || config.nomorGudepPi || '24.082';
+  const gudepPa = content.identitas.nomorGudepPutra || config.nomorGudepPutra || config.nomorGudepPa || '14.213';
+  const gudepPi = content.identitas.nomorGudepPutri || config.nomorGudepPutri || config.nomorGudepPi || '14.214';
   const heroData = content.identitas.hero;
 
   const handleLogin = (e: React.FormEvent) => {
@@ -131,32 +128,23 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
     }, 400);
   };
 
-  const handleQuickLogin = (demoUser: User) => {
-    setUsername(demoUser.username);
-    setPassword(demoUser.passwordHash ? String(demoUser.passwordHash) : '123456');
-    setErrorMsg('');
-  };
-
-  const handleInstantQuickLogin = (demoUser: User) => {
-    handleQuickLogin(demoUser);
-    const updatedUser: User = {
-      ...demoUser,
-      terakhirLogin: new Date().toLocaleDateString('id-ID', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    };
-    onLoginSuccess(updatedUser);
-  };
-
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth' });
     }
+  };
+
+  const handleOpenAdminAccess = () => {
+    if (isAuthenticated) {
+      onContinueToDashboard();
+      return;
+    }
+    setLoginInfoMsg('Silakan masukkan username dan kata sandi untuk masuk ke Halaman Admin.');
+    scrollToSection('login-card');
+    setTimeout(() => {
+      usernameInputRef.current?.focus();
+    }, 350);
   };
 
   return (
@@ -234,44 +222,16 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
             </button>
           </div>
 
-          {/* Right Action: Live Sync Status & Login / Dashboard Button */}
+          {/* Right Action: Halaman Admin Button */}
           <div className="flex items-center gap-2.5">
-            {/* Live Sync Real-Time Status Pill */}
-            <div
-              className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs shadow-inner cursor-default"
-              title="Website ini otomatis menyinkronkan data dari Google Spreadsheet saat ada perubahan."
+            <button
+              type="button"
+              onClick={handleOpenAdminAccess}
+              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white rounded-xl text-xs font-bold shadow-lg shadow-amber-900/30 transition-all border border-amber-500/40 cursor-pointer"
             >
-              <span className="relative flex h-2 w-2">
-                {isLiveSyncingGas && (
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                )}
-                <span className={`relative inline-flex rounded-full h-2 w-2 ${isLiveSyncingGas ? 'bg-amber-400' : 'bg-emerald-400'}`}></span>
-              </span>
-              <span className="font-semibold text-[11px]">
-                {isLiveSyncingGas ? 'Sinkronisasi...' : 'Live Sync Spreadsheet'}
-              </span>
-              {lastLiveSyncTime && (
-                <span className="text-[10px] text-emerald-400/80 font-mono hidden xl:inline">({lastLiveSyncTime})</span>
-              )}
-            </div>
-
-            {currentUser ? (
-              <button
-                onClick={onContinueToDashboard}
-                className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white rounded-xl text-xs font-bold shadow-lg shadow-amber-900/30 transition-all border border-amber-500/40"
-              >
-                <Home className="w-3.5 h-3.5" />
-                <span>Buka Dashboard ({currentUser.nama.split(' ')[0]})</span>
-              </button>
-            ) : (
-              <button
-                onClick={() => scrollToSection('login-card')}
-                className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white rounded-xl text-xs font-bold shadow-lg shadow-amber-900/30 transition-all border border-amber-500/40"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>Masuk ke Sistem</span>
-              </button>
-            )}
+              <Shield className="w-3.5 h-3.5" />
+              <span>Halaman Admin</span>
+            </button>
           </div>
         </div>
       </nav>
@@ -370,15 +330,6 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
                   <Compass className="w-4 h-4 text-amber-400" />
                   <span>Jelajahi Kegiatan Santri</span>
                 </button>
-
-                <button
-                  onClick={onEnterAsGuest}
-                  className="px-4 py-3 bg-emerald-900/40 hover:bg-emerald-900/70 text-emerald-200 hover:text-white rounded-xl text-xs sm:text-sm font-medium border border-emerald-700/50 transition-all flex items-center gap-1.5"
-                  title="Masuk sebagai peninjau tanpa password"
-                >
-                  <span>Mode Tamu</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
-                </button>
               </div>
 
               {/* Live Status Indicator */}
@@ -418,6 +369,14 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
                   </span>
                 </div>
 
+                {/* Info Banner when triggered from Halaman Admin */}
+                {loginInfoMsg && !errorMsg && (
+                  <div className="mt-4 p-3 bg-amber-950/70 border border-amber-700/70 rounded-2xl text-xs text-amber-200 font-medium flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>{loginInfoMsg}</span>
+                  </div>
+                )}
+
                 {/* Error Banner */}
                 {errorMsg && (
                   <div className="mt-4 p-3 bg-rose-950/80 border border-rose-800/80 rounded-2xl text-xs text-rose-300 font-medium flex items-center gap-2">
@@ -435,11 +394,12 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
                     <div className="relative">
                       <UserIcon className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
+                        ref={usernameInputRef}
                         type="text"
                         required
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
-                        placeholder="admin / pembina / petugas"
+                        placeholder="Masukkan username Anda"
                         className="w-full pl-9 pr-3 py-2.5 bg-stone-900 border border-stone-700/80 rounded-xl font-medium text-white placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition-all"
                       />
                     </div>
@@ -487,131 +447,6 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
                     )}
                   </button>
                 </form>
-
-                {/* Quick 1-Click Demo Accounts */}
-                <div className="mt-5 pt-4 border-t border-stone-800/80 space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-stone-400 uppercase tracking-wider">
-                    <span className="flex items-center gap-1 text-amber-400">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      Pilih Akun Cepat (1-Klik Masuk):
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-2">
-                    {/* Admin Kak Yaqin */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const adminUser = users.find((u) => u.role === 'ADMIN') || {
-                          id: 'USR-001',
-                          username: 'admin',
-                          nama: 'Kak Yaqin (Admin)',
-                          role: 'ADMIN',
-                          status: 'Aktif',
-                          passwordHash: '123456',
-                        };
-                        handleInstantQuickLogin(adminUser);
-                      }}
-                      className="p-2.5 bg-stone-900/90 hover:bg-amber-950/50 hover:border-amber-600/60 border border-stone-800 rounded-xl text-left transition-all flex items-center justify-between group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-lg bg-amber-600/20 text-amber-300 font-bold flex items-center justify-center text-xs">
-                          👑
-                        </div>
-                        <div>
-                          <div className="font-bold text-white text-xs group-hover:text-amber-300 transition-colors">
-                            Kak Yaqin (Administrator)
-                          </div>
-                          <div className="text-[10px] text-stone-400">
-                            Username: <code className="text-amber-400 font-mono">admin</code> • Sandi: <code className="text-stone-300 font-mono">123456</code>
-                          </div>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-950 border border-amber-800 text-amber-300">
-                        ADMIN
-                      </span>
-                    </button>
-
-                    {/* Pembina Putri Kak Itsna */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const pembinaUser = users.find((u) => u.role === 'PEMBINA') || {
-                          id: 'USR-002',
-                          username: 'pembina',
-                          nama: 'Kak Itsna (Pembina Putri)',
-                          role: 'PEMBINA',
-                          status: 'Aktif',
-                          passwordHash: '123456',
-                        };
-                        handleInstantQuickLogin(pembinaUser);
-                      }}
-                      className="p-2.5 bg-stone-900/90 hover:bg-emerald-950/50 hover:border-emerald-600/60 border border-stone-800 rounded-xl text-left transition-all flex items-center justify-between group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-600/20 text-emerald-300 font-bold flex items-center justify-center text-xs">
-                          🧕
-                        </div>
-                        <div>
-                          <div className="font-bold text-white text-xs group-hover:text-emerald-300 transition-colors">
-                            Kak Itsna (Pembina Putri)
-                          </div>
-                          <div className="text-[10px] text-stone-400">
-                            Username: <code className="text-emerald-400 font-mono">pembina</code> • Sandi: <code className="text-stone-300 font-mono">123456</code>
-                          </div>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-950 border border-emerald-800 text-emerald-300">
-                        PEMBINA
-                      </span>
-                    </button>
-
-                    {/* Petugas Kak Putri */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const petugasUser = users.find((u) => u.role === 'PETUGAS') || {
-                          id: 'USR-003',
-                          username: 'petugas',
-                          nama: 'Kak Putri (Petugas TU)',
-                          role: 'PETUGAS',
-                          status: 'Aktif',
-                          passwordHash: '123456',
-                        };
-                        handleInstantQuickLogin(petugasUser);
-                      }}
-                      className="p-2.5 bg-stone-900/90 hover:bg-sky-950/50 hover:border-sky-600/60 border border-stone-800 rounded-xl text-left transition-all flex items-center justify-between group"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-lg bg-sky-600/20 text-sky-300 font-bold flex items-center justify-center text-xs">
-                          📋
-                        </div>
-                        <div>
-                          <div className="font-bold text-white text-xs group-hover:text-sky-300 transition-colors">
-                            Kak Putri (Petugas TU & Kas)
-                          </div>
-                          <div className="text-[10px] text-stone-400">
-                            Username: <code className="text-sky-400 font-mono">petugas</code> • Sandi: <code className="text-stone-300 font-mono">123456</code>
-                          </div>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-950 border border-sky-800 text-sky-300">
-                        PETUGAS
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Guest Access */}
-                <div className="mt-4 pt-3 border-t border-stone-800 text-center">
-                  <button
-                    type="button"
-                    onClick={onEnterAsGuest}
-                    className="text-[11px] text-stone-400 hover:text-amber-300 font-semibold transition-colors underline underline-offset-4"
-                  >
-                    Atau masuk sebagai Peninjau Tamu tanpa login &rarr;
-                  </button>
-                </div>
               </div>
             </div>
           </div>
@@ -1073,12 +908,6 @@ export const LandingAndLoginPortal: React.FC<LandingAndLoginPortalProps> = ({
                   className="block text-left hover:text-white transition-colors"
                 >
                   &bull; Login Pembina Satuan
-                </button>
-                <button
-                  onClick={onEnterAsGuest}
-                  className="block text-left text-emerald-400 hover:text-emerald-300 transition-colors"
-                >
-                  &bull; Akses Mode Peninjau
                 </button>
                 <button
                   onClick={() => scrollToSection('kegiatan-section')}
