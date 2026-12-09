@@ -450,6 +450,7 @@ export function normalizeUser(raw: Record<string, unknown>, index: number): User
 
   const roleStr = String(norm['role'] || 'PEMBINA').toUpperCase();
   const role = (roleStr.includes('ADMIN') ? 'ADMIN' : roleStr.includes('PETUGAS') ? 'PETUGAS' : 'PEMBINA') as User['role'];
+  const pw = String(norm['password'] || norm['passwordhash'] || '123456').trim();
 
   return {
     id: String(norm['id'] || `USR-${String(index + 1).padStart(3, '0')}`).trim(),
@@ -457,7 +458,8 @@ export function normalizeUser(raw: Record<string, unknown>, index: number): User
     nama: String(norm['nama'] || norm['namalengkap'] || 'Pengguna').trim(),
     role,
     status: (norm['status'] || 'Aktif') as User['status'],
-    password: String(norm['password'] || norm['passwordhash'] || '123456').trim(),
+    password: pw,
+    passwordHash: pw,
     terakhirLogin: formatDateValue(norm['terakhirlogin'] || norm['lastlogin'] || 'Belum pernah'),
   };
 }
@@ -1540,21 +1542,146 @@ export class GasService {
   }
 
   /**
-   * Menarik seluruh data database dari 23 sheet di Google Spreadsheet
+   * Menarik seluruh data database dari Google Spreadsheet (GAS Web App + Direct Gviz Sheets untuk CONFIG & 4 Sheet Landing, serta fallback Gviz operasional)
    */
-  static async pullFullDatabase(webAppUrl: string): Promise<FullDatabasePayload> {
-    const res = await this.requestGas<Record<string, unknown[]>>(webAppUrl, 'GET_ALL_DATA', undefined, 'GET');
-    
-    if (!res || res.success === false) {
-      // Try POST if GET returns error
-      const postRes = await this.requestGas<Record<string, unknown[]>>(webAppUrl, 'GET_ALL_DATA', {}, 'POST');
-      if (!postRes || postRes.success === false) {
-        throw new Error(postRes?.message || postRes?.error || 'Gagal mengambil data dari Google Spreadsheet.');
+  static async pullFullDatabase(
+    webAppUrl: string,
+    spreadsheetId = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4'
+  ): Promise<FullDatabasePayload> {
+    const targetSpreadsheetId = spreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+
+    const fetchViaGas = async (): Promise<FullDatabasePayload | null> => {
+      if (!this.isValidGasUrl(webAppUrl)) return null;
+      try {
+        const res = await this.requestGas<Record<string, unknown[]>>(webAppUrl, 'GET_ALL_DATA', undefined, 'GET', 20000);
+        if (res && res.success !== false) {
+          return this.parseAndNormalizeGasPayload(res);
+        }
+      } catch {
+        // Fallback to POST below
       }
-      return this.parseAndNormalizeGasPayload(postRes);
+      try {
+        const postRes = await this.requestGas<Record<string, unknown[]>>(webAppUrl, 'GET_ALL_DATA', {}, 'POST', 20000);
+        if (postRes && postRes.success !== false) {
+          return this.parseAndNormalizeGasPayload(postRes);
+        }
+      } catch {
+        // Handled by direct Gviz fallback
+      }
+      return null;
+    };
+
+    const [gasParsed, directLanding] = await Promise.all([
+      fetchViaGas(),
+      this.pullLandingDirectFromSheets(targetSpreadsheetId).catch(() => null),
+    ]);
+
+    let result: FullDatabasePayload;
+    if (gasParsed) {
+      result = { ...gasParsed };
+    } else {
+      // Fallback: baca seluruh sheet operasional langsung dari Gviz CSV agar aplikasi tetap mengambil data terbaru spreadsheet
+      result = await this.pullOperationalSheetsDirectFromSheets(targetSpreadsheetId);
     }
 
-    return this.parseAndNormalizeGasPayload(res);
+    // Gabungkan CONFIG lengkap dari sheet CONFIG (Gviz) di atas hasil GAS (mengatasi GAS lama yang hanya mengembalikan 1 baris CONFIG)
+    if (directLanding?.configUpdates && Object.keys(directLanding.configUpdates).length > 0) {
+      result.config = {
+        ...(result.config || {}),
+        ...directLanding.configUpdates,
+      };
+    }
+
+    // Prioritaskan 4 sheet khusus LANDING_* jika tersedia di Spreadsheet
+    if (directLanding?.success) {
+      result.landingContent = {
+        ...(result.landingContent || {}),
+        ...directLanding.landingContent,
+      };
+    }
+
+    return result;
+  }
+
+  /**
+   * Membaca seluruh sheet operasional langsung dari endpoint Gviz CSV Google Spreadsheet (tanpa bergantung pada GAS)
+   */
+  static async pullOperationalSheetsDirectFromSheets(
+    spreadsheetId = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4'
+  ): Promise<FullDatabasePayload> {
+    const fetchSheet = async (sheetNames: string[]): Promise<Record<string, string>[] | undefined> => {
+      for (const name of sheetNames) {
+        try {
+          const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(name)}&_t=${Date.now()}`;
+          const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+          if (!res.ok) continue;
+          const text = await res.text();
+          if (!text || !text.trim()) continue;
+          const rows = parseCsvText(text);
+          if (rows.length === 0) continue;
+          return csvRowsToObjects(rows);
+        } catch {
+          // try next alias
+        }
+      }
+      return undefined;
+    };
+
+    const [
+      anggotaRows,
+      pembinaRows,
+      reguRows,
+      prokerRows,
+      jadwalRows,
+      materiRows,
+      presensiRows,
+      skuRows,
+      skkRows,
+      kegiatanRows,
+      inventarisRows,
+      keuanganRows,
+      prestasiRows,
+      dokumentasiRows,
+      suratRows,
+      usersRows,
+    ] = await Promise.all([
+      fetchSheet(['ANGGOTA']),
+      fetchSheet(['PEMBINA']),
+      fetchSheet(['REGU']),
+      fetchSheet(['PROKER', 'PROGRAM_KERJA']),
+      fetchSheet(['JADWAL_LATIHAN']),
+      fetchSheet(['MATERI_LATIHAN']),
+      fetchSheet(['PRESENSI']),
+      fetchSheet(['SKU_PENCAPAIAN', 'PENCAPAIAN_SKU']),
+      fetchSheet(['SKK_PENCAPAIAN', 'PENCAPAIAN_SKK']),
+      fetchSheet(['KEGIATAN']),
+      fetchSheet(['INVENTARIS']),
+      fetchSheet(['KEUANGAN']),
+      fetchSheet(['PRESTASI']),
+      fetchSheet(['DOKUMENTASI']),
+      fetchSheet(['SURAT', 'SURAT_MENYURAT']),
+      fetchSheet(['USERS']),
+    ]);
+
+    const result: FullDatabasePayload = {};
+    if (anggotaRows !== undefined) result.anggota = anggotaRows.map((r, i) => normalizeAnggota(r, i));
+    if (pembinaRows !== undefined) result.pembina = pembinaRows.map((r, i) => normalizePembina(r, i));
+    if (reguRows !== undefined) result.regu = reguRows.map((r, i) => normalizeRegu(r, i));
+    if (prokerRows !== undefined) result.programKerja = prokerRows.map((r, i) => normalizeProgramKerja(r, i));
+    if (jadwalRows !== undefined) result.jadwalLatihan = jadwalRows.map((r, i) => normalizeJadwal(r, i));
+    if (materiRows !== undefined) result.materiLatihan = materiRows.map((r, i) => normalizeMateri(r, i));
+    if (presensiRows !== undefined) result.presensi = presensiRows.map((r, i) => normalizePresensi(r, i));
+    if (skuRows !== undefined) result.pencapaianSKU = skuRows.map((r, i) => normalizePencapaianSKU(r, i));
+    if (skkRows !== undefined) result.pencapaianSKK = skkRows.map((r, i) => normalizePencapaianSKK(r, i));
+    if (kegiatanRows !== undefined) result.kegiatan = kegiatanRows.map((r, i) => normalizeKegiatan(r, i));
+    if (inventarisRows !== undefined) result.inventaris = inventarisRows.map((r, i) => normalizeInventaris(r, i));
+    if (keuanganRows !== undefined) result.keuangan = keuanganRows.map((r, i) => normalizeKeuangan(r, i));
+    if (prestasiRows !== undefined) result.prestasi = prestasiRows.map((r, i) => normalizePrestasi(r, i));
+    if (dokumentasiRows !== undefined) result.dokumentasi = dokumentasiRows.map((r, i) => normalizeDokumentasi(r, i));
+    if (suratRows !== undefined) result.suratMenyurat = suratRows.map((r, i) => normalizeSurat(r, i));
+    if (usersRows !== undefined && usersRows.length > 0) result.users = usersRows.map((r, i) => normalizeUser(r, i));
+
+    return result;
   }
 
   private static parseAndNormalizeGasPayload(res: GasApiResponse<any>): FullDatabasePayload {
@@ -1704,12 +1831,88 @@ export class GasService {
   }
 
   /**
+   * Menyamakan properti alias agar payload kompatibel dengan skrip GAS versi lama maupun versi terbaru
+   */
+  static enrichPayloadAliases(fullData: FullDatabasePayload): FullDatabasePayload {
+    return {
+      ...fullData,
+      users: fullData.users?.map(u => {
+        const pw = String(u.password || u.passwordHash || '123456').trim();
+        return { ...u, password: pw, passwordHash: pw };
+      }),
+      regu: fullData.regu?.map(r => ({
+        ...r,
+        nama: r.namaRegu,
+        pemimpinRegu: r.pemimpinRegu || r.pinru || '',
+        pinru: r.pinru || r.pemimpinRegu || '',
+        wakilPemimpin: r.wakilPemimpin || r.wapinru || '',
+        wapinru: r.wapinru || r.wakilPemimpin || '',
+        semboyan: r.semboyan || r.slogan || '',
+        slogan: r.slogan || r.semboyan || '',
+      }) as any),
+      programKerja: fullData.programKerja?.map(p => ({
+        ...p,
+        nama: p.namaProgram,
+        waktu: p.waktuPelaksanaan,
+        indikator: p.indikatorKeberhasilan || '',
+      }) as any),
+      materiLatihan: fullData.materiLatihan?.map(m => ({
+        ...m,
+        judul: m.judul || m.judulMateri || '',
+        judulMateri: m.judulMateri || m.judul || '',
+        materi: m.materi || m.kontenLengkap || '',
+        kontenLengkap: m.kontenLengkap || m.materi || '',
+        ringkasan: m.deskripsiRingkas || m.tujuan || '',
+      }) as any),
+      kegiatan: fullData.kegiatan?.map(k => ({
+        ...k,
+        nama: k.namaKegiatan,
+        lokasi: k.lokasi || k.tempat || '',
+        tempat: k.tempat || k.lokasi || '',
+        deskripsi: k.deskripsi || k.keterangan || '',
+      }) as any),
+      inventaris: fullData.inventaris?.map(i => ({
+        ...i,
+        kode: i.kodeBarang || '',
+        nama: i.namaBarang,
+        lokasi: i.lokasi || i.lokasiPenyimpanan || '',
+        sumberDana: i.sumberDana || i.sumberPengadaan || '',
+      }) as any),
+      keuangan: fullData.keuangan?.map(k => ({
+        ...k,
+        uraian: k.uraian || k.keterangan || '',
+        sumber: k.sumberTujuan || k.penanggungJawab || '',
+      }) as any),
+      prestasi: fullData.prestasi?.map(p => ({
+        ...p,
+        kegiatan: p.namaKejuaraan || p.namaKegiatan || '',
+        namaPeserta: p.delegasiPeserta || p.namaPesertaRegu || '',
+        juara: p.peringkat || p.prestasi || '',
+        fotoUrl: p.linkPiagam || '',
+      }) as any),
+      dokumentasi: fullData.dokumentasi?.map(d => ({
+        ...d,
+        url: d.driveUrl || d.linkFoto || '',
+      }) as any),
+      suratMenyurat: fullData.suratMenyurat?.map(s => ({
+        ...s,
+        nomor: s.nomorSurat,
+        tanggal: s.tanggalSurat || s.tanggal || '',
+        jenis: s.jenisSurat,
+        tujuan: s.pengirimTujuan || s.tujuan || '',
+        linkFile: s.fileUrl || s.linkFile || '',
+      }) as any),
+    };
+  }
+
+  /**
    * Mengirim & menimpa seluruh sheet database ke Google Spreadsheet (Push All)
    */
   static async pushFullDatabase(webAppUrl: string, fullData: FullDatabasePayload): Promise<GasApiResponse> {
     const targetSpreadsheetId = fullData.spreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+    const enriched = this.enrichPayloadAliases(fullData);
     let payloadToSend: FullDatabasePayload = {
-      ...fullData,
+      ...enriched,
       spreadsheetId: targetSpreadsheetId,
     };
     if (fullData.landingContent) {
@@ -1719,7 +1922,96 @@ export class GasService {
         ...sheetsPayload,
       };
     }
-    return await this.requestGas(webAppUrl, 'SYNC_ALL', payloadToSend, 'POST', 45000);
+    const res = await this.requestGas(webAppUrl, 'SYNC_ALL', payloadToSend, 'POST', 45000);
+    if (res && res.success === false) {
+      throw new Error(res.message || res.error || 'Gagal menyinkronkan data ke Google Spreadsheet.');
+    }
+    return res;
+  }
+
+  /**
+   * Mengirim perubahan spesifik secara otomatis (per-sheet SAVE_* jika didukung, atau fallback ke SYNC_ALL)
+   */
+  static async pushChanges(
+    webAppUrl: string,
+    dirtyKeys: string[],
+    fullData: FullDatabasePayload
+  ): Promise<{ success: boolean; syncedKeys: string[]; warning?: string }> {
+    const targetSpreadsheetId = fullData.spreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+    const enriched = this.enrichPayloadAliases(fullData);
+    const uniqueKeys = Array.from(new Set(dirtyKeys));
+    const syncedKeys: string[] = [];
+    let warning: string | undefined;
+
+    const hasLanding = uniqueKeys.includes('landingContent');
+    const operationalKeys = uniqueKeys.filter(k => k !== 'landingContent');
+
+    // 1. Sync operational slices (targeted SAVE_* when 1-3 slices, otherwise SYNC_ALL)
+    if (operationalKeys.length > 0) {
+      const actionMap: Record<string, { action: string; data: unknown }> = {
+        anggota: { action: 'SAVE_ANGGOTA', data: enriched.anggota || [] },
+        pembina: { action: 'SAVE_PEMBINA', data: enriched.pembina || [] },
+        regu: { action: 'SAVE_REGU', data: enriched.regu || [] },
+        programKerja: { action: 'SAVE_PROKER', data: enriched.programKerja || [] },
+        jadwalLatihan: { action: 'SAVE_JADWAL', data: enriched.jadwalLatihan || [] },
+        materiLatihan: { action: 'SAVE_MATERI', data: enriched.materiLatihan || [] },
+        presensi: { action: 'SAVE_PRESENSI', data: enriched.presensi || [] },
+        pencapaianSKU: { action: 'SAVE_SKU_PENCAPAIAN', data: enriched.pencapaianSKU || [] },
+        pencapaianSKK: { action: 'SAVE_SKK_PENCAPAIAN', data: enriched.pencapaianSKK || [] },
+        kegiatan: { action: 'SAVE_KEGIATAN', data: enriched.kegiatan || [] },
+        inventaris: { action: 'SAVE_INVENTARIS', data: enriched.inventaris || [] },
+        keuangan: { action: 'SAVE_KEUANGAN', data: enriched.keuangan || [] },
+        prestasi: { action: 'SAVE_PRESTASI', data: enriched.prestasi || [] },
+        dokumentasi: { action: 'SAVE_DOKUMENTASI', data: enriched.dokumentasi || [] },
+        suratMenyurat: { action: 'SAVE_SURAT', data: enriched.suratMenyurat || [] },
+        users: { action: 'SAVE_USERS', data: enriched.users || [] },
+        config: { action: 'SAVE_CONFIG', data: enriched.config || {} },
+      };
+
+      let needFullSyncFallback = operationalKeys.length > 3;
+
+      if (!needFullSyncFallback) {
+        for (const key of operationalKeys) {
+          const entry = actionMap[key];
+          if (!entry) continue;
+          const res = await this.pushEntity(webAppUrl, entry.action, entry.data, targetSpreadsheetId);
+          if (res && res.success === false) {
+            const msg = String(res.message || res.error || '').toLowerCase();
+            if (msg.includes('tidak dikenali') || msg.includes('unknown action') || msg.includes('not found')) {
+              needFullSyncFallback = true;
+              break;
+            }
+            throw new Error(res.message || res.error || `Gagal menyimpan ${key} ke Google Spreadsheet.`);
+          }
+          syncedKeys.push(key);
+        }
+      }
+
+      if (needFullSyncFallback) {
+        await this.pushFullDatabase(webAppUrl, { ...enriched, spreadsheetId: targetSpreadsheetId });
+        operationalKeys.forEach(k => {
+          if (!syncedKeys.includes(k)) syncedKeys.push(k);
+        });
+      }
+    }
+
+    // 2. Sync landingContent if dirty
+    if (hasLanding && fullData.landingContent) {
+      try {
+        await this.pushLandingContent(webAppUrl, fullData.landingContent, targetSpreadsheetId);
+        syncedKeys.push('landingContent');
+      } catch (err: any) {
+        const msg = String(err?.message || '').toLowerCase();
+        if (msg.includes('versi lama') || msg.includes('save_landing_content')) {
+          // Older GAS script already synced CONFIG identitas above; surface non-blocking notice
+          warning = 'Identitas utama tersimpan ke Spreadsheet, namun 4 sheet khusus Landing Page membutuhkan deployment script GAS terbaru.';
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    return { success: true, syncedKeys, warning };
   }
 
   /**
@@ -1805,7 +2097,7 @@ export class GasService {
     ]);
 
     const hasAnyData = identitasRows.length > 0 || galeriRows.length > 0 || karakterRows.length > 0 || reguPembinaRows.length > 0;
-    if (!hasAnyData && !currentContent) {
+    if (!hasAnyData && configRows.length === 0 && !currentContent) {
       return {
         success: false,
         landingContent: currentContent || ({} as LandingPageContent),

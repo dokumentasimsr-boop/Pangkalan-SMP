@@ -165,12 +165,17 @@ function MainApp() {
 
   // Sync State
   const [isSyncingGas, setIsSyncingGas] = useState(false);
+  const [isAutoSaving, setIsAutoSaving] = useState(false);
   const [isLiveSyncingGas, setIsLiveSyncingGas] = useState(false);
   const [lastLiveSyncTime, setLastLiveSyncTime] = useState<string>(() => {
     return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   });
   const hasAutoPulled = useRef(false);
   const autoSyncLock = useRef(false);
+  const dirtySlicesRef = useRef<Set<string>>(new Set());
+  const isPushingRef = useRef(false);
+  const lastPushCompleteAtRef = useRef(0);
+  const [pushRevision, setPushRevision] = useState(0);
 
   // Landing Page & Login Portal View State:
   // Menjadikan Landing Page (halaman publik) sebagai halaman utama yang selalu pertama kali muncul saat mengakses website ini.
@@ -234,6 +239,8 @@ function MainApp() {
           parsed.nomorGudepPutri = '14.214';
           parsed.nomorGudepPi = '14.214';
         }
+        if (parsed.autoSyncOnStart === undefined) parsed.autoSyncOnStart = true;
+        if (parsed.autoSyncOnChange === undefined) parsed.autoSyncOnChange = true;
         localStorage.setItem('pramuka_config', JSON.stringify(parsed));
         return parsed;
       } catch {}
@@ -362,7 +369,141 @@ function MainApp() {
     localStorage.setItem('pramuka_landing_content', JSON.stringify(landingContent));
   }, [landingContent]);
 
-  const handleSaveLandingContent = (updated: LandingPageContent) => {
+  // Ref snapshot terbaru untuk keperluan auto-push/auto-pull tanpa race condition
+  const latestDataRef = useRef({
+    config,
+    users,
+    pembinaList,
+    anggotaList,
+    reguList,
+    programList,
+    jadwalList,
+    materiList,
+    presensiList,
+    pencapaianSKUList,
+    pencapaianSKKList,
+    kegiatanList,
+    inventarisList,
+    keuanganList,
+    prestasiList,
+    dokumentasiList,
+    suratList,
+    logs,
+    landingContent,
+  });
+  latestDataRef.current = {
+    config,
+    users,
+    pembinaList,
+    anggotaList,
+    reguList,
+    programList,
+    jadwalList,
+    materiList,
+    presensiList,
+    pencapaianSKUList,
+    pencapaianSKKList,
+    kegiatanList,
+    inventarisList,
+    keuanganList,
+    prestasiList,
+    dokumentasiList,
+    suratList,
+    logs,
+    landingContent,
+  };
+
+  const markDirty = useCallback((...keys: string[]) => {
+    keys.forEach(k => dirtySlicesRef.current.add(k));
+    setPushRevision(r => r + 1);
+  }, []);
+
+  const handleSavePembinaList = useCallback((next: Pembina[]) => {
+    setPembinaList(next);
+    markDirty('pembina');
+  }, [markDirty]);
+
+  const handleSaveAnggotaList = useCallback((next: Anggota[]) => {
+    setAnggotaList(next);
+    markDirty('anggota');
+  }, [markDirty]);
+
+  const handleSaveReguList = useCallback((next: Regu[]) => {
+    setReguList(next);
+    markDirty('regu');
+  }, [markDirty]);
+
+  const handleSaveProgramList = useCallback((next: ProgramKerja[]) => {
+    setProgramList(next);
+    markDirty('programKerja');
+  }, [markDirty]);
+
+  const handleSaveJadwalList = useCallback((next: JadwalLatihan[]) => {
+    setJadwalList(next);
+    markDirty('jadwalLatihan');
+  }, [markDirty]);
+
+  const handleSaveMateriList = useCallback((next: MateriLatihan[]) => {
+    setMateriList(next);
+    markDirty('materiLatihan');
+  }, [markDirty]);
+
+  const handleSavePresensiList = useCallback((next: PresensiRecord[]) => {
+    setPresensiList(next);
+    markDirty('presensi');
+  }, [markDirty]);
+
+  const handleSavePencapaianSKUList = useCallback((next: PencapaianSKU[]) => {
+    setPencapaianSKUList(next);
+    markDirty('pencapaianSKU');
+  }, [markDirty]);
+
+  const handleSavePencapaianSKKList = useCallback((next: PencapaianSKK[]) => {
+    setPencapaianSKKList(next);
+    markDirty('pencapaianSKK');
+  }, [markDirty]);
+
+  const handleSaveKegiatanList = useCallback((next: Kegiatan[]) => {
+    setKegiatanList(next);
+    markDirty('kegiatan');
+  }, [markDirty]);
+
+  const handleSaveInventarisList = useCallback((next: Inventaris[]) => {
+    setInventarisList(next);
+    markDirty('inventaris');
+  }, [markDirty]);
+
+  const handleSaveKeuanganList = useCallback((next: KeuanganRecord[]) => {
+    setKeuanganList(next);
+    markDirty('keuangan');
+  }, [markDirty]);
+
+  const handleSavePrestasiList = useCallback((next: Prestasi[]) => {
+    setPrestasiList(next);
+    markDirty('prestasi');
+  }, [markDirty]);
+
+  const handleSaveDokumentasiList = useCallback((next: Dokumentasi[]) => {
+    setDokumentasiList(next);
+    markDirty('dokumentasi');
+  }, [markDirty]);
+
+  const handleSaveSuratList = useCallback((next: SuratRecord[]) => {
+    setSuratList(next);
+    markDirty('suratMenyurat');
+  }, [markDirty]);
+
+  const handleSaveUsers = useCallback((next: User[]) => {
+    setUsers(next);
+    markDirty('users');
+  }, [markDirty]);
+
+  const handleSaveConfig = useCallback((next: AppConfig) => {
+    setConfig(next);
+    markDirty('config');
+  }, [markDirty]);
+
+  const handleSaveLandingContent = useCallback((updated: LandingPageContent) => {
     setLandingContent(updated);
     localStorage.setItem('pramuka_landing_content', JSON.stringify(updated));
     // Keep pangkalan config synchronized with identical properties
@@ -373,6 +514,8 @@ function MainApp() {
         namaSekolah: updated.identitas.namaSekolah || prev.namaSekolah,
         nomorGudepPutra: updated.identitas.nomorGudepPutra || prev.nomorGudepPutra,
         nomorGudepPutri: updated.identitas.nomorGudepPutri || prev.nomorGudepPutri,
+        nomorGudepPa: updated.identitas.nomorGudepPutra || prev.nomorGudepPa,
+        nomorGudepPi: updated.identitas.nomorGudepPutri || prev.nomorGudepPi,
         kwarran: updated.identitas.kwarran || prev.kwarran,
         kwarcab: updated.identitas.kwarcab || prev.kwarcab,
         kwarda: updated.identitas.kwarda || prev.kwarda,
@@ -383,7 +526,8 @@ function MainApp() {
       localStorage.setItem('pramuka_config', JSON.stringify(merged));
       return merged;
     });
-  };
+    markDirty('landingContent', 'config');
+  }, [markDirty]);
 
   // Save to LocalStorage effects
   useEffect(() => {
@@ -486,7 +630,7 @@ function MainApp() {
     setLogs(prev => [newLog, ...prev]);
   }, [currentUser]);
 
-  // Bidirectional Synchronization Handler: PULL from Google Sheets
+  // Bidirectional Synchronization Handler: PULL from Google Sheets (Database Spreadsheet sebagai sumber acuan utama)
   const handlePullFromGas = useCallback(async (arg1?: boolean | string, arg2?: string | boolean) => {
     let isSilent = false;
     let urlOverride: string | undefined;
@@ -499,95 +643,183 @@ function MainApp() {
       if (typeof arg2 === 'boolean') isSilent = arg2;
     }
 
-    const url = (urlOverride || config.gasWebAppUrl || '').trim();
-    if (!url || !GasService.isValidGasUrl(url)) {
-      if (!isSilent) {
-        showToast('URL Web App Google Apps Script belum dikonfigurasikan atau formatnya tidak sesuai.', 'warning');
+    const currentSnap = latestDataRef.current;
+    const url = (urlOverride || currentSnap.config.gasWebAppUrl || DEFAULT_GAS_URL || '').trim();
+    const targetSpreadsheetId = currentSnap.config.googleSpreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+
+    // Jangan menimpa perubahan lokal yang sedang dalam antrean kirim otomatis
+    if (isSilent) {
+      if (autoSyncLock.current) {
+        return { success: true, message: 'Sinkronisasi sedang berjalan' };
       }
-      return { success: false, message: 'URL belum dikonfigurasi' };
+      if (
+        isPushingRef.current ||
+        dirtySlicesRef.current.size > 0 ||
+        Date.now() - lastPushCompleteAtRef.current < 6000
+      ) {
+        return { success: true, message: 'Menunggu penyimpanan otomatis selesai' };
+      }
     }
 
-    if (urlOverride && urlOverride !== config.gasWebAppUrl) {
-      setConfig(prev => ({ ...prev, gasWebAppUrl: urlOverride }));
+    if (urlOverride && urlOverride !== currentSnap.config.gasWebAppUrl) {
+      setConfig(prev => ({ ...prev, gasWebAppUrl: urlOverride, googleSheetWebAppUrl: urlOverride }));
     }
 
-    setIsSyncingGas(true);
+    autoSyncLock.current = true;
+    setIsLiveSyncingGas(true);
+    if (!isSilent) {
+      setIsSyncingGas(true);
+    }
+
     try {
-      const pulled = await GasService.pullFullDatabase(url);
+      const pulled = await GasService.pullFullDatabase(url, targetSpreadsheetId);
+
+      // Cek ulang setelah await agar tidak menimpa edit baru yang muncul saat request berjalan
+      if (
+        isSilent &&
+        (isPushingRef.current ||
+          dirtySlicesRef.current.size > 0 ||
+          Date.now() - lastPushCompleteAtRef.current < 6000)
+      ) {
+        return { success: true, message: 'Dilewati karena ada perubahan lokal yang belum terkirim' };
+      }
+
+      const snap = latestDataRef.current;
       let updatedCount = 0;
+      let hasOperationalChanges = false;
 
       if (pulled.anggota !== undefined) {
-        setAnggotaList(pulled.anggota);
         updatedCount += pulled.anggota.length;
+        if (JSON.stringify(pulled.anggota) !== JSON.stringify(snap.anggotaList)) {
+          setAnggotaList(pulled.anggota);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.pembina !== undefined) {
-        setPembinaList(pulled.pembina);
         updatedCount += pulled.pembina.length;
+        if (JSON.stringify(pulled.pembina) !== JSON.stringify(snap.pembinaList)) {
+          setPembinaList(pulled.pembina);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.regu !== undefined) {
-        setReguList(pulled.regu);
         updatedCount += pulled.regu.length;
+        if (JSON.stringify(pulled.regu) !== JSON.stringify(snap.reguList)) {
+          setReguList(pulled.regu);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.programKerja !== undefined) {
-        setProgramList(pulled.programKerja);
         updatedCount += pulled.programKerja.length;
+        if (JSON.stringify(pulled.programKerja) !== JSON.stringify(snap.programList)) {
+          setProgramList(pulled.programKerja);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.jadwalLatihan !== undefined) {
-        setJadwalList(pulled.jadwalLatihan);
         updatedCount += pulled.jadwalLatihan.length;
+        if (JSON.stringify(pulled.jadwalLatihan) !== JSON.stringify(snap.jadwalList)) {
+          setJadwalList(pulled.jadwalLatihan);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.materiLatihan !== undefined) {
-        setMateriList(pulled.materiLatihan);
         updatedCount += pulled.materiLatihan.length;
+        if (JSON.stringify(pulled.materiLatihan) !== JSON.stringify(snap.materiList)) {
+          setMateriList(pulled.materiLatihan);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.presensi !== undefined) {
-        setPresensiList(pulled.presensi);
         updatedCount += pulled.presensi.length;
+        if (JSON.stringify(pulled.presensi) !== JSON.stringify(snap.presensiList)) {
+          setPresensiList(pulled.presensi);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.pencapaianSKU !== undefined) {
-        setPencapaianSKUList(pulled.pencapaianSKU);
         updatedCount += pulled.pencapaianSKU.length;
+        if (JSON.stringify(pulled.pencapaianSKU) !== JSON.stringify(snap.pencapaianSKUList)) {
+          setPencapaianSKUList(pulled.pencapaianSKU);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.pencapaianSKK !== undefined) {
-        setPencapaianSKKList(pulled.pencapaianSKK);
         updatedCount += pulled.pencapaianSKK.length;
+        if (JSON.stringify(pulled.pencapaianSKK) !== JSON.stringify(snap.pencapaianSKKList)) {
+          setPencapaianSKKList(pulled.pencapaianSKK);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.kegiatan !== undefined) {
-        setKegiatanList(pulled.kegiatan);
         updatedCount += pulled.kegiatan.length;
+        if (JSON.stringify(pulled.kegiatan) !== JSON.stringify(snap.kegiatanList)) {
+          setKegiatanList(pulled.kegiatan);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.inventaris !== undefined) {
-        setInventarisList(pulled.inventaris);
         updatedCount += pulled.inventaris.length;
+        if (JSON.stringify(pulled.inventaris) !== JSON.stringify(snap.inventarisList)) {
+          setInventarisList(pulled.inventaris);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.keuangan !== undefined) {
-        setKeuanganList(pulled.keuangan);
         updatedCount += pulled.keuangan.length;
+        if (JSON.stringify(pulled.keuangan) !== JSON.stringify(snap.keuanganList)) {
+          setKeuanganList(pulled.keuangan);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.prestasi !== undefined) {
-        setPrestasiList(pulled.prestasi);
         updatedCount += pulled.prestasi.length;
+        if (JSON.stringify(pulled.prestasi) !== JSON.stringify(snap.prestasiList)) {
+          setPrestasiList(pulled.prestasi);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.dokumentasi !== undefined) {
-        setDokumentasiList(pulled.dokumentasi);
         updatedCount += pulled.dokumentasi.length;
+        if (JSON.stringify(pulled.dokumentasi) !== JSON.stringify(snap.dokumentasiList)) {
+          setDokumentasiList(pulled.dokumentasi);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.suratMenyurat !== undefined) {
-        setSuratList(pulled.suratMenyurat);
         updatedCount += pulled.suratMenyurat.length;
+        if (JSON.stringify(pulled.suratMenyurat) !== JSON.stringify(snap.suratList)) {
+          setSuratList(pulled.suratMenyurat);
+          hasOperationalChanges = true;
+        }
       }
       if (pulled.users !== undefined && pulled.users.length > 0) {
-        setUsers(pulled.users);
+        if (JSON.stringify(pulled.users) !== JSON.stringify(snap.users)) {
+          setUsers(pulled.users);
+          hasOperationalChanges = true;
+        }
       }
 
       const syncTimestamp = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setLastLiveSyncTime(syncTimestamp);
 
       if (pulled.config && Object.keys(pulled.config).length > 0) {
-        setConfig(prev => {
-          const nextConfig = { ...prev, ...pulled.config, lastSyncTime: syncTimestamp };
-          localStorage.setItem('pramuka_config', JSON.stringify(nextConfig));
-          return nextConfig;
-        });
+        const { lastSyncTime: _ignoredSync, ...pulledCfgWithoutTime } = pulled.config;
+        const nextConfigCandidate: AppConfig = {
+          ...snap.config,
+          ...pulledCfgWithoutTime,
+          gasWebAppUrl: urlOverride || pulledCfgWithoutTime.gasWebAppUrl || snap.config.gasWebAppUrl || DEFAULT_GAS_URL,
+          googleSheetWebAppUrl: urlOverride || pulledCfgWithoutTime.googleSheetWebAppUrl || snap.config.googleSheetWebAppUrl || DEFAULT_GAS_URL,
+          googleSpreadsheetId: targetSpreadsheetId,
+        };
+        const { lastSyncTime: _curSync, ...curCfgComparable } = snap.config;
+        const { lastSyncTime: _nxtSync, ...nxtCfgComparable } = nextConfigCandidate;
+        if (JSON.stringify(curCfgComparable) !== JSON.stringify(nxtCfgComparable)) {
+          hasOperationalChanges = true;
+        }
+        const finalConfig = { ...nextConfigCandidate, lastSyncTime: syncTimestamp };
+        localStorage.setItem('pramuka_config', JSON.stringify(finalConfig));
+        setConfig(finalConfig);
       } else {
         setConfig(prev => {
           const nextConfig = { ...prev, lastSyncTime: syncTimestamp };
@@ -596,146 +828,178 @@ function MainApp() {
         });
       }
 
-      // Synchronize pulled spreadsheet data to Landing Page
-      setLandingContent(prev => {
-        const nextIdentitas = {
-          ...prev.identitas,
-          ...(pulled.config ? {
-            namaPangkalan: pulled.config.namaPangkalan || prev.identitas.namaPangkalan,
-            namaSekolah: pulled.config.namaSekolah || prev.identitas.namaSekolah,
-            nomorGudepPutra: pulled.config.nomorGudepPa || pulled.config.nomorGudepPutra || prev.identitas.nomorGudepPutra,
-            nomorGudepPutri: pulled.config.nomorGudepPi || pulled.config.nomorGudepPutri || prev.identitas.nomorGudepPutri,
-            kwarran: pulled.config.kwarran || prev.identitas.kwarran,
-            kwarcab: pulled.config.kwarcab || prev.identitas.kwarcab,
-            kwarda: pulled.config.kwarda || prev.identitas.kwarda,
-            alamat: pulled.config.alamat || prev.identitas.alamat,
-            telepon: pulled.config.telepon || prev.identitas.telepon,
-            email: pulled.config.email || prev.identitas.email,
-            website: pulled.config.website || prev.identitas.website,
-            kaMabigus: pulled.config.kaMabigus || prev.identitas.kaMabigus,
-            kaGudepPa: pulled.config.kaGudepPa || prev.identitas.kaGudepPa,
-            kaGudepPi: pulled.config.kaGudepPi || prev.identitas.kaGudepPi,
-            namaPembinaPutra: pulled.config.namaPembinaPutra || prev.identitas.namaPembinaPutra,
-            namaPembinaPutri: pulled.config.namaPembinaPutri || prev.identitas.namaPembinaPutri,
-            tahunPelajaran: pulled.config.tahunPelajaran || prev.identitas.tahunPelajaran,
-          } : {}),
-        };
+      // Synchronize pulled spreadsheet data to Landing Page without overwriting dedicated LANDING_* sheets
+      const prevLanding = snap.landingContent;
+      const pulledLc = pulled.landingContent;
 
-        // Sync Pembina & Regu from spreadsheet to Landing Page if available
-        let nextPembinaList = prev.reguDanPembina.pembinaList;
-        if (pulled.pembina && pulled.pembina.length > 0) {
-          nextPembinaList = pulled.pembina.map((p, idx) => {
-            const existing = prev.reguDanPembina.pembinaList.find(x => x.id === p.id || x.nama.toLowerCase().includes(p.nama.toLowerCase()));
+      const nextIdentitas = {
+        ...prevLanding.identitas,
+        ...(pulledLc?.identitas || {}),
+        hero: {
+          ...prevLanding.identitas.hero,
+          ...(pulledLc?.identitas?.hero || {}),
+        },
+        ...(pulled.config ? {
+          namaPangkalan: pulled.config.namaPangkalan || pulledLc?.identitas?.namaPangkalan || prevLanding.identitas.namaPangkalan,
+          namaSekolah: pulled.config.namaSekolah || pulledLc?.identitas?.namaSekolah || prevLanding.identitas.namaSekolah,
+          nomorGudepPutra: pulled.config.nomorGudepPa || pulled.config.nomorGudepPutra || pulledLc?.identitas?.nomorGudepPutra || prevLanding.identitas.nomorGudepPutra,
+          nomorGudepPutri: pulled.config.nomorGudepPi || pulled.config.nomorGudepPutri || pulledLc?.identitas?.nomorGudepPutri || prevLanding.identitas.nomorGudepPutri,
+          kwarran: pulled.config.kwarran || pulledLc?.identitas?.kwarran || prevLanding.identitas.kwarran,
+          kwarcab: pulled.config.kwarcab || pulledLc?.identitas?.kwarcab || prevLanding.identitas.kwarcab,
+          kwarda: pulled.config.kwarda || pulledLc?.identitas?.kwarda || prevLanding.identitas.kwarda,
+          alamat: pulled.config.alamat || pulledLc?.identitas?.alamat || prevLanding.identitas.alamat,
+          telepon: pulled.config.telepon || pulledLc?.identitas?.telepon || prevLanding.identitas.telepon,
+          email: pulled.config.email || pulledLc?.identitas?.email || prevLanding.identitas.email,
+          website: pulled.config.website || pulledLc?.identitas?.website || prevLanding.identitas.website,
+        } : {}),
+      };
+
+      const hasDedicatedLandingReguPembina = Boolean(
+        pulledLc?.reguDanPembina &&
+        ((pulledLc.reguDanPembina.pembinaList && pulledLc.reguDanPembina.pembinaList.length > 0) ||
+          (pulledLc.reguDanPembina.reguPutra && pulledLc.reguDanPembina.reguPutra.length > 0) ||
+          (pulledLc.reguDanPembina.reguPutri && pulledLc.reguDanPembina.reguPutri.length > 0))
+      );
+
+      let nextPembinaList = hasDedicatedLandingReguPembina
+        ? pulledLc!.reguDanPembina.pembinaList
+        : prevLanding.reguDanPembina.pembinaList;
+      if (!hasDedicatedLandingReguPembina && pulled.pembina && pulled.pembina.length > 0) {
+        nextPembinaList = pulled.pembina.map((p, idx) => {
+          const existing = prevLanding.reguDanPembina.pembinaList.find(
+            x => x.id === p.id || x.nama.toLowerCase().includes(p.nama.toLowerCase())
+          );
+          return {
+            id: p.id || `PEM-${idx + 1}`,
+            nama: `${p.nama}`,
+            gelar: p.gelar || existing?.gelar || 'KMD',
+            jabatan: p.jabatan || existing?.jabatan || 'Pembina Penggalang',
+            gender: (p.jenisKelamin === 'P' ? 'Pi' : 'Pa') as 'Pa' | 'Pi',
+            kontak: p.noHp || existing?.kontak || '',
+            email: p.email || existing?.email || '',
+            fotoUrl: existing?.fotoUrl || '',
+            pesanMotivasi: p.keterangan || existing?.pesanMotivasi || 'Ikhlas Bakti Bina Bangsa Berbudi Bawa Laksana',
+          };
+        });
+      }
+
+      let nextReguPutra = hasDedicatedLandingReguPembina
+        ? pulledLc!.reguDanPembina.reguPutra
+        : prevLanding.reguDanPembina.reguPutra;
+      let nextReguPutri = hasDedicatedLandingReguPembina
+        ? pulledLc!.reguDanPembina.reguPutri
+        : prevLanding.reguDanPembina.reguPutri;
+
+      if (!hasDedicatedLandingReguPembina && pulled.regu && pulled.regu.length > 0) {
+        const paRegus = pulled.regu.filter(r => r.kategori === 'Putra');
+        const piRegus = pulled.regu.filter(r => r.kategori === 'Putri');
+
+        if (paRegus.length > 0) {
+          nextReguPutra = paRegus.map((r, idx) => {
+            const existing = prevLanding.reguDanPembina.reguPutra.find(
+              x => x.id === r.id || x.nama.toLowerCase() === r.namaRegu.toLowerCase()
+            );
             return {
-              id: p.id || `PEM-${idx + 1}`,
-              nama: `${p.nama}`,
-              gelar: p.gelar || existing?.gelar || 'KMD',
-              jabatan: p.jabatan || existing?.jabatan || 'Pembina Penggalang',
-              gender: (p.jenisKelamin === 'P' ? 'Pi' : 'Pa') as 'Pa' | 'Pi',
-              kontak: p.noHp || existing?.kontak || '',
-              email: p.email || existing?.email || '',
-              fotoUrl: existing?.fotoUrl || '',
-              pesanMotivasi: p.keterangan || existing?.pesanMotivasi || 'Ikhlas Bakti Bina Bangsa Berbudi Bawa Laksana',
+              id: r.id || `REG-PA-${idx + 1}`,
+              nama: r.namaRegu.startsWith('Regu') ? r.namaRegu : `Regu ${r.namaRegu}`,
+              gender: 'Pa' as const,
+              pinru: r.pinru || existing?.pinru || 'Pemimpin Regu',
+              jumlahAnggota: r.jumlahAnggota || existing?.jumlahAnggota || 8,
+              semboyan: r.slogan || existing?.semboyan || 'Tangkas, Cerdas, Berakhlak Mulia',
+              iconEmoji: existing?.iconEmoji || '🦅',
+              lambangUrl: existing?.lambangUrl || '',
             };
           });
         }
 
-        let nextReguPutra = prev.reguDanPembina.reguPutra;
-        let nextReguPutri = prev.reguDanPembina.reguPutri;
-        if (pulled.regu && pulled.regu.length > 0) {
-          const paRegus = pulled.regu.filter(r => r.kategori === 'Putra');
-          const piRegus = pulled.regu.filter(r => r.kategori === 'Putri');
-
-          if (paRegus.length > 0) {
-            nextReguPutra = paRegus.map((r, idx) => {
-              const existing = prev.reguDanPembina.reguPutra.find(x => x.id === r.id || x.nama.toLowerCase() === r.namaRegu.toLowerCase());
-              return {
-                id: r.id || `REG-PA-${idx + 1}`,
-                nama: r.namaRegu.startsWith('Regu') ? r.namaRegu : `Regu ${r.namaRegu}`,
-                gender: 'Pa' as const,
-                pinru: r.pinru || existing?.pinru || 'Pemimpin Regu',
-                jumlahAnggota: r.jumlahAnggota || existing?.jumlahAnggota || 8,
-                semboyan: r.slogan || existing?.semboyan || 'Tangkas, Cerdas, Berakhlak Mulia',
-                iconEmoji: existing?.iconEmoji || '🦅',
-                lambangUrl: existing?.lambangUrl || '',
-              };
-            });
-          }
-
-          if (piRegus.length > 0) {
-            nextReguPutri = piRegus.map((r, idx) => {
-              const existing = prev.reguDanPembina.reguPutri.find(x => x.id === r.id || x.nama.toLowerCase() === r.namaRegu.toLowerCase());
-              return {
-                id: r.id || `REG-PI-${idx + 1}`,
-                nama: r.namaRegu.startsWith('Regu') ? r.namaRegu : `Regu ${r.namaRegu}`,
-                gender: 'Pi' as const,
-                pinru: r.pinru || existing?.pinru || 'Pemimpin Regu',
-                jumlahAnggota: r.jumlahAnggota || existing?.jumlahAnggota || 8,
-                semboyan: r.slogan || existing?.semboyan || 'Anggun, Santun, Tangguh Berprestasi',
-                iconEmoji: existing?.iconEmoji || '🌸',
-                lambangUrl: existing?.lambangUrl || '',
-              };
-            });
-          }
-        }
-
-        const nextReguDanPembina = {
-          ...prev.reguDanPembina,
-          noGudepPutra: pulled.config?.nomorGudepPa || pulled.config?.nomorGudepPutra || nextIdentitas.nomorGudepPutra || '14.213',
-          noGudepPutri: pulled.config?.nomorGudepPi || pulled.config?.nomorGudepPutri || nextIdentitas.nomorGudepPutri || '14.214',
-          reguPutra: nextReguPutra,
-          reguPutri: nextReguPutri,
-          pembinaList: nextPembinaList,
-        };
-
-        // Sync Kegiatan from spreadsheet to Galeri & Liputan Kegiatan
-        let nextGaleriKegiatan = prev.galeriKegiatan;
-        if (pulled.kegiatan && pulled.kegiatan.length > 0) {
-          const currentList = [...prev.galeriKegiatan];
-          pulled.kegiatan.forEach(k => {
-            const idx = currentList.findIndex(x => x.id === k.id || x.namaKegiatan.toLowerCase() === k.namaKegiatan.toLowerCase());
-            const item: LandingKegiatanItem = {
-              id: k.id || `KEG-${Date.now()}`,
-              judul: k.namaKegiatan.toUpperCase(),
-              kategori: k.jenis || 'Kegiatan Kepramukaan',
-              namaKegiatan: k.namaKegiatan,
-              deskripsi: k.keterangan || `Kegiatan ${k.namaKegiatan} di ${k.tempat || 'Pangkalan Albashiroh'} diikuti ${k.jumlahPeserta} penggalang.`,
-              imageUrl: idx >= 0 ? currentList[idx].imageUrl : heroCampImg,
-              sasaran: 'Seluruh Penggalang',
-              frekuensi: k.tanggalMulai ? `Mulai ${k.tanggalMulai}` : 'Tahunan',
-              tagWarna: 'amber',
-              icon: 'Tent',
-              poinHighlights: [
-                `Lokasi: ${k.tempat || 'Coban Rondo, Malang'}`,
-                `Peserta: ${k.jumlahPeserta || 90}+ Santri`,
-                `Penanggung Jawab: ${k.penanggungJawab || 'Pembina'}`
-              ],
+        if (piRegus.length > 0) {
+          nextReguPutri = piRegus.map((r, idx) => {
+            const existing = prevLanding.reguDanPembina.reguPutri.find(
+              x => x.id === r.id || x.nama.toLowerCase() === r.namaRegu.toLowerCase()
+            );
+            return {
+              id: r.id || `REG-PI-${idx + 1}`,
+              nama: r.namaRegu.startsWith('Regu') ? r.namaRegu : `Regu ${r.namaRegu}`,
+              gender: 'Pi' as const,
+              pinru: r.pinru || existing?.pinru || 'Pemimpin Regu',
+              jumlahAnggota: r.jumlahAnggota || existing?.jumlahAnggota || 8,
+              semboyan: r.slogan || existing?.semboyan || 'Anggun, Santun, Tangguh Berprestasi',
+              iconEmoji: existing?.iconEmoji || '🌸',
+              lambangUrl: existing?.lambangUrl || '',
             };
-            if (idx >= 0) {
-              currentList[idx] = { ...currentList[idx], ...item };
-            } else {
-              currentList.unshift(item);
-            }
           });
-          nextGaleriKegiatan = currentList;
         }
+      }
 
-        const nextContent: LandingPageContent = {
-          ...prev,
-          ...(pulled.landingContent ? pulled.landingContent : {}),
-          identitas: nextIdentitas,
-          galeriKegiatan: nextGaleriKegiatan,
-          reguDanPembina: nextReguDanPembina,
-        };
+      const nextReguDanPembina = {
+        ...prevLanding.reguDanPembina,
+        ...(pulledLc?.reguDanPembina || {}),
+        noGudepPutra: pulled.config?.nomorGudepPa || pulled.config?.nomorGudepPutra || nextIdentitas.nomorGudepPutra || '14.213',
+        noGudepPutri: pulled.config?.nomorGudepPi || pulled.config?.nomorGudepPutri || nextIdentitas.nomorGudepPutri || '14.214',
+        reguPutra: nextReguPutra,
+        reguPutri: nextReguPutri,
+        pembinaList: nextPembinaList,
+      };
 
-        localStorage.setItem('pramuka_landing_content', JSON.stringify(nextContent));
-        return nextContent;
-      });
+      const hasDedicatedLandingGaleri = Boolean(pulledLc?.galeriKegiatan && pulledLc.galeriKegiatan.length > 0);
+      let nextGaleriKegiatan = hasDedicatedLandingGaleri
+        ? pulledLc!.galeriKegiatan
+        : prevLanding.galeriKegiatan;
+      if (!hasDedicatedLandingGaleri && pulled.kegiatan && pulled.kegiatan.length > 0) {
+        const currentList = [...prevLanding.galeriKegiatan];
+        pulled.kegiatan.forEach(k => {
+          const idx = currentList.findIndex(x => x.id === k.id || x.namaKegiatan.toLowerCase() === k.namaKegiatan.toLowerCase());
+          const item: LandingKegiatanItem = {
+            id: k.id || `KEG-${Date.now()}`,
+            judul: k.namaKegiatan.toUpperCase(),
+            kategori: k.jenis || 'Kegiatan Kepramukaan',
+            namaKegiatan: k.namaKegiatan,
+            deskripsi: k.keterangan || `Kegiatan ${k.namaKegiatan} di ${k.tempat || 'Pangkalan Albashiroh'} diikuti ${k.jumlahPeserta} penggalang.`,
+            imageUrl: idx >= 0 ? currentList[idx].imageUrl : heroCampImg,
+            sasaran: 'Seluruh Penggalang',
+            frekuensi: k.tanggalMulai ? `Mulai ${k.tanggalMulai}` : 'Tahunan',
+            tagWarna: 'amber',
+            icon: 'Tent',
+            poinHighlights: [
+              `Lokasi: ${k.tempat || 'Coban Rondo, Malang'}`,
+              `Peserta: ${k.jumlahPeserta || 90}+ Santri`,
+              `Penanggung Jawab: ${k.penanggungJawab || 'Pembina'}`
+            ],
+          };
+          if (idx >= 0) {
+            currentList[idx] = { ...currentList[idx], ...item };
+          } else {
+            currentList.unshift(item);
+          }
+        });
+        nextGaleriKegiatan = currentList;
+      }
 
-      const msg = `Berhasil menarik ${updatedCount} baris data dan konfigurasi identitas dari Google Spreadsheet! Halaman Landing otomatis terbarui.`;
+      const nextKodeKehormatan = {
+        ...prevLanding.kodeKehormatan,
+        ...(pulledLc?.kodeKehormatan || {}),
+      };
+
+      const nextLandingContent: LandingPageContent = {
+        identitas: nextIdentitas,
+        galeriKegiatan: nextGaleriKegiatan,
+        kodeKehormatan: nextKodeKehormatan,
+        reguDanPembina: nextReguDanPembina,
+      };
+
+      const hasLandingChanges = JSON.stringify(nextLandingContent) !== JSON.stringify(prevLanding);
+      if (hasLandingChanges) {
+        setLandingContent(nextLandingContent);
+        localStorage.setItem('pramuka_landing_content', JSON.stringify(nextLandingContent));
+      }
+
+      const msg = `Berhasil menyinkronkan ${updatedCount} baris data terbaru dari Google Spreadsheet!`;
       if (!isSilent) {
         showToast(msg, 'success');
+      } else if (hasAutoPulled.current && (hasOperationalChanges || hasLandingChanges)) {
+        showToast('Data terbaru otomatis diperbarui dari Google Spreadsheet.', 'success');
       }
+      hasAutoPulled.current = true;
       return { success: true, message: msg };
     } catch (err: any) {
       const errMsg = err?.message || 'Gagal menarik data dari Google Spreadsheet.';
@@ -744,9 +1008,13 @@ function MainApp() {
       }
       return { success: false, message: errMsg };
     } finally {
-      setIsSyncingGas(false);
+      autoSyncLock.current = false;
+      setIsLiveSyncingGas(false);
+      if (!isSilent) {
+        setIsSyncingGas(false);
+      }
     }
-  }, [config.gasWebAppUrl, showToast]);
+  }, [showToast]);
 
   // Bidirectional Synchronization Handler: PUSH to Google Sheets
   const handlePushToGas = useCallback(async (arg1?: boolean | string, arg2?: string | boolean) => {
@@ -773,6 +1041,7 @@ function MainApp() {
       setConfig(prev => ({ ...prev, gasWebAppUrl: urlOverride }));
     }
 
+    isPushingRef.current = true;
     setIsSyncingGas(true);
     try {
       const payload: FullDatabasePayload = {
@@ -799,8 +1068,15 @@ function MainApp() {
       };
 
       const res = await GasService.pushFullDatabase(url, payload);
+      dirtySlicesRef.current.clear();
+      lastPushCompleteAtRef.current = Date.now();
       const syncTimestamp = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      setConfig(prev => ({ ...prev, lastSyncTime: syncTimestamp }));
+      setLastLiveSyncTime(syncTimestamp);
+      setConfig(prev => {
+        const updated = { ...prev, lastSyncTime: syncTimestamp };
+        localStorage.setItem('pramuka_config', JSON.stringify(updated));
+        return updated;
+      });
 
       const msg = res?.message || 'Seluruh data berhasil disinkronkan & disimpan ke Google Spreadsheet!';
       if (!isSilent) {
@@ -814,6 +1090,7 @@ function MainApp() {
       }
       return { success: false, message: errMsg };
     } finally {
+      isPushingRef.current = false;
       setIsSyncingGas(false);
     }
   }, [
@@ -842,15 +1119,17 @@ function MainApp() {
   // Handler specifically for saving and syncing Landing Page settings to Google Spreadsheet
   const handleSyncLandingToGas = useCallback(async (updated?: LandingPageContent): Promise<boolean> => {
     const targetContent = updated || landingContent;
-    const url = (config.gasWebAppUrl || '').trim();
+    const url = (config.gasWebAppUrl || DEFAULT_GAS_URL || '').trim();
     if (!url || !GasService.isValidGasUrl(url)) {
       showToast('URL Google Apps Script belum valid. Periksa di Pengaturan Gudep.', 'warning');
       return false;
     }
 
+    isPushingRef.current = true;
     setIsSyncingGas(true);
     try {
-      handleSaveLandingContent(targetContent);
+      setLandingContent(targetContent);
+      localStorage.setItem('pramuka_landing_content', JSON.stringify(targetContent));
 
       const targetConfig: AppConfig = {
         ...config,
@@ -900,8 +1179,16 @@ function MainApp() {
       };
 
       const res = await GasService.pushFullDatabase(url, payload);
+      dirtySlicesRef.current.delete('landingContent');
+      dirtySlicesRef.current.delete('config');
+      lastPushCompleteAtRef.current = Date.now();
       const syncTimestamp = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      setConfig(prev => ({ ...prev, ...targetConfig, lastSyncTime: syncTimestamp }));
+      setLastLiveSyncTime(syncTimestamp);
+      setConfig(prev => {
+        const nextCfg = { ...prev, ...targetConfig, lastSyncTime: syncTimestamp };
+        localStorage.setItem('pramuka_config', JSON.stringify(nextCfg));
+        return nextCfg;
+      });
       handleAddLog('LandingPage', 'Sync ke Spreadsheet', 'GAS_SYNC', 'Menyimpan & menyinkronkan seluruh konten landing page ke Google Spreadsheet');
       showToast(res?.message || 'Konten Landing Page berhasil disimpan & disinkronkan ke Google Spreadsheet!', 'success');
       return true;
@@ -910,6 +1197,7 @@ function MainApp() {
       showToast(errMsg, 'error');
       return false;
     } finally {
+      isPushingRef.current = false;
       setIsSyncingGas(false);
     }
   }, [
@@ -927,6 +1215,7 @@ function MainApp() {
     pencapaianSKKList,
     kegiatanList,
     inventarisList,
+    keuanganList,
     prestasiList,
     dokumentasiList,
     suratList,
@@ -943,9 +1232,10 @@ function MainApp() {
       localStorage.setItem('pramuka_config', JSON.stringify(next));
       return next;
     });
+    markDirty('config');
     handleAddLog('Pengaturan', 'Update URL Web App GAS', 'CONFIG', `Memperbarui URL Web App GAS ke: ${trimmed}`);
     showToast('URL Google Apps Script berhasil diperbarui & disimpan!', 'success');
-  }, [handleAddLog, showToast]);
+  }, [handleAddLog, markDirty, showToast]);
 
   // Handler to explicitly trigger creation of 4 Landing Page Sheets in Google Spreadsheet
   const handleSetupLandingSheets = useCallback(async (customUrl?: string): Promise<boolean> => {
@@ -980,87 +1270,112 @@ function MainApp() {
     }
   }, [config.gasWebAppUrl, config.googleSpreadsheetId, landingContent, handleAddLog, handleUpdateGasWebAppUrl, showToast]);
 
-  // Initial Auto-Sync on App Startup if valid URL configured
+  // Debounced Auto-Push: Setiap perubahan/pengisian data oleh Admin/Pembina/Petugas otomatis disimpan ke Google Spreadsheet
   useEffect(() => {
-    if (
-      !hasAutoPulled.current &&
-      config.gasWebAppUrl &&
-      GasService.isValidGasUrl(config.gasWebAppUrl) &&
-      config.autoSyncOnStart !== false
-    ) {
-      hasAutoPulled.current = true;
-      handlePullFromGas(true).catch(() => {
-        // Silently handled on startup
-      });
-    }
-  }, [config.gasWebAppUrl, config.autoSyncOnStart, handlePullFromGas]);
+    if (pushRevision === 0) return;
 
-  // Real-Time Background Synchronization: Automatically pulls fresh spreadsheet data for Landing Page
-  const performSilentLandingSync = useCallback(async (isManualTrigger = false) => {
-    if (autoSyncLock.current) return;
-    autoSyncLock.current = true;
-    setIsLiveSyncingGas(true);
+    const timer = setTimeout(async () => {
+      if (isPushingRef.current) return;
+      const batchKeys = Array.from(dirtySlicesRef.current) as string[];
+      if (batchKeys.length === 0) return;
 
-    try {
-      const targetSpreadsheetId = config.googleSpreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
-      const result = await GasService.pullLandingDirectFromSheets(targetSpreadsheetId, landingContent);
+      const snap = latestDataRef.current;
+      const url = (snap.config.gasWebAppUrl || DEFAULT_GAS_URL || '').trim();
+      if (!url || !GasService.isValidGasUrl(url)) return;
 
-      if (result.success) {
-        setLastLiveSyncTime(result.timestamp);
+      dirtySlicesRef.current.clear();
+      isPushingRef.current = true;
+      setIsAutoSaving(true);
 
-        if (result.hasChanged) {
-          // Spreadsheet content has changed! Update landingContent seamlessly
-          setLandingContent(result.landingContent);
-          localStorage.setItem('pramuka_landing_content', JSON.stringify(result.landingContent));
+      try {
+        const payload: FullDatabasePayload = {
+          spreadsheetId: snap.config.googleSpreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4',
+          config: snap.config,
+          users: snap.users,
+          pembina: snap.pembinaList,
+          anggota: snap.anggotaList,
+          regu: snap.reguList,
+          programKerja: snap.programList,
+          jadwalLatihan: snap.jadwalList,
+          materiLatihan: snap.materiList,
+          presensi: snap.presensiList,
+          pencapaianSKU: snap.pencapaianSKUList,
+          pencapaianSKK: snap.pencapaianSKKList,
+          kegiatan: snap.kegiatanList,
+          inventaris: snap.inventarisList,
+          keuangan: snap.keuanganList,
+          prestasi: snap.prestasiList,
+          dokumentasi: snap.dokumentasiList,
+          suratMenyurat: snap.suratList,
+          logAktivitas: snap.logs,
+          landingContent: snap.landingContent,
+        };
 
-          // Also update config if any parameters were modified
-          if (result.configUpdates && Object.keys(result.configUpdates).length > 0) {
-            setConfig(prev => {
-              const updatedConfig = {
-                ...prev,
-                ...result.configUpdates,
-                lastSyncTime: result.timestamp,
-              };
-              localStorage.setItem('pramuka_config', JSON.stringify(updatedConfig));
-              return updatedConfig;
-            });
-          }
+        const res = await GasService.pushChanges(url, batchKeys, payload);
+        const syncTimestamp = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        lastPushCompleteAtRef.current = Date.now();
+        setLastLiveSyncTime(syncTimestamp);
+        setConfig(prev => {
+          const updated = { ...prev, lastSyncTime: syncTimestamp };
+          localStorage.setItem('pramuka_config', JSON.stringify(updated));
+          return updated;
+        });
 
-          showToast('✨ Konten Landing Page otomatis diperbarui langsung dari Google Spreadsheet!', 'success');
-        } else if (isManualTrigger) {
-          showToast('Konten Landing Page sudah yang paling mutakhir sesuai Google Spreadsheet.', 'info');
+        if (res.warning) {
+          showToast(res.warning, 'warning');
+        } else {
+          showToast('Perubahan otomatis tersimpan ke Google Spreadsheet.', 'success');
+        }
+      } catch (err: any) {
+        // Kembalikan key yang gagal ke antrean agar tidak hilang
+        batchKeys.forEach(k => dirtySlicesRef.current.add(k));
+        showToast(err?.message || 'Gagal menyimpan otomatis ke Google Spreadsheet.', 'error');
+      } finally {
+        isPushingRef.current = false;
+        setIsAutoSaving(false);
+        lastPushCompleteAtRef.current = Date.now();
+        if (dirtySlicesRef.current.size > 0) {
+          setPushRevision(r => r + 1);
         }
       }
-    } catch (err) {
-      // Silent error: do not disrupt the visitor/user
-      console.warn('Background auto-sync warning:', err);
-    } finally {
-      setIsLiveSyncingGas(false);
-      autoSyncLock.current = false;
-    }
-  }, [config.googleSpreadsheetId, landingContent, showToast]);
+    }, 1100);
 
-  // Trigger 1: Initial silent sync on mount
+    return () => clearTimeout(timer);
+  }, [pushRevision, showToast]);
+
+  // Guard agar pengguna tidak menutup tab saat penyimpanan otomatis ke Spreadsheet sedang berjalan
   useEffect(() => {
-    performSilentLandingSync();
-  }, [performSilentLandingSync]);
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isPushingRef.current || dirtySlicesRef.current.size > 0) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, []);
 
-  // Trigger 2: Periodic background poller every 20 seconds
+  // Trigger 1: Tarik seluruh data terbaru dari Spreadsheet segera saat aplikasi dibuka
+  useEffect(() => {
+    handlePullFromGas(true).catch(() => {});
+  }, [handlePullFromGas]);
+
+  // Trigger 2: Sinkronisasi otomatis berkala setiap 15 detik saat halaman aktif agar perubahan Spreadsheet langsung tampil
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        performSilentLandingSync();
+        handlePullFromGas(true).catch(() => {});
       }
-    }, 20000);
+    }, 15000);
 
     return () => clearInterval(timer);
-  }, [performSilentLandingSync]);
+  }, [handlePullFromGas]);
 
-  // Trigger 3: Instant sync on Tab/Window Focus (e.g. when user switches back from Google Spreadsheet tab)
+  // Trigger 3: Sinkronisasi instan saat berpindah kembali ke tab/jendela aplikasi (misalnya setelah mengedit Google Spreadsheet)
   useEffect(() => {
     const handleFocus = () => {
       if (document.visibilityState === 'visible') {
-        performSilentLandingSync();
+        handlePullFromGas(true).catch(() => {});
       }
     };
 
@@ -1071,7 +1386,7 @@ function MainApp() {
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleFocus);
     };
-  }, [performSilentLandingSync]);
+  }, [handlePullFromGas]);
 
   // Role Switcher for easy testing
   const handleSwitchRole = (newRole: UserRole) => {
@@ -1132,16 +1447,18 @@ function MainApp() {
           setIsAuthenticated(true);
           localStorage.setItem('pramuka_logged_in', 'true');
           setIsViewingLanding(false);
+          handlePullFromGas(true).catch(() => {});
           showToast(`Selamat datang kembali, ${loggedInUser.nama}! (${loggedInUser.role})`, 'success');
         }}
         onContinueToDashboard={() => {
           if (!isAuthenticated) return;
           setIsViewingLanding(false);
+          handlePullFromGas(true).catch(() => {});
         }}
         isSyncingGas={isSyncingGas}
         isLiveSyncingGas={isLiveSyncingGas}
         lastLiveSyncTime={lastLiveSyncTime}
-        onRefreshLiveSync={() => performSilentLandingSync(true)}
+        onRefreshLiveSync={() => handlePullFromGas(false)}
       />
     );
   }
@@ -1171,7 +1488,8 @@ function MainApp() {
           onSwitchRole={handleSwitchRole}
           onQuickNavigate={setActiveTab}
           onSyncGas={() => handlePullFromGas(false)}
-          isSyncingGas={isSyncingGas}
+          isSyncingGas={isSyncingGas || isAutoSaving}
+          isAutoSaving={isAutoSaving}
           onOpenLandingPage={() => setIsViewingLanding(true)}
         />
 
@@ -1218,7 +1536,7 @@ function MainApp() {
           {activeTab === 'pembina' && (
             <PembinaView
               pembinaList={pembinaList}
-              onSave={setPembinaList}
+              onSave={handleSavePembinaList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1229,7 +1547,7 @@ function MainApp() {
               anggotaList={anggotaList}
               reguList={reguList}
               config={config}
-              onSave={setAnggotaList}
+              onSave={handleSaveAnggotaList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1239,8 +1557,8 @@ function MainApp() {
             <ReguView
               reguList={reguList}
               anggotaList={anggotaList}
-              onSaveRegu={setReguList}
-              onSaveAnggota={setAnggotaList}
+              onSaveRegu={handleSaveReguList}
+              onSaveAnggota={handleSaveAnggotaList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1249,7 +1567,7 @@ function MainApp() {
           {activeTab === 'program-kerja' && (
             <ProgramKerjaView
               programList={programList}
-              onSave={setProgramList}
+              onSave={handleSaveProgramList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1259,7 +1577,7 @@ function MainApp() {
             <JadwalLatihanView
               jadwalList={jadwalList}
               pembinaList={pembinaList}
-              onSave={setJadwalList}
+              onSave={handleSaveJadwalList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
               onNavigateToPresensi={handleNavigateToPresensi}
@@ -1269,7 +1587,7 @@ function MainApp() {
           {activeTab === 'materi-latihan' && (
             <MateriLatihanView
               materiList={materiList}
-              onSave={setMateriList}
+              onSave={handleSaveMateriList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1281,7 +1599,7 @@ function MainApp() {
               anggotaList={anggotaList}
               jadwalList={jadwalList}
               reguList={reguList}
-              onSavePresensi={setPresensiList}
+              onSavePresensi={handleSavePresensiList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
               selectedJadwal={selectedJadwalForPresensi}
@@ -1294,8 +1612,8 @@ function MainApp() {
               pencapaianList={pencapaianSKUList}
               anggotaList={anggotaList}
               pembinaList={pembinaList}
-              onSavePencapaian={setPencapaianSKUList}
-              onSaveAnggota={setAnggotaList}
+              onSavePencapaian={handleSavePencapaianSKUList}
+              onSaveAnggota={handleSaveAnggotaList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1307,7 +1625,7 @@ function MainApp() {
               pencapaianList={pencapaianSKKList}
               anggotaList={anggotaList}
               pembinaList={pembinaList}
-              onSavePencapaian={setPencapaianSKKList}
+              onSavePencapaian={handleSavePencapaianSKKList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1316,7 +1634,7 @@ function MainApp() {
           {activeTab === 'kegiatan' && (
             <KegiatanView
               kegiatanList={kegiatanList}
-              onSave={setKegiatanList}
+              onSave={handleSaveKegiatanList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1325,7 +1643,7 @@ function MainApp() {
           {activeTab === 'inventaris' && (
             <InventarisView
               inventarisList={inventarisList}
-              onSave={setInventarisList}
+              onSave={handleSaveInventarisList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1334,7 +1652,7 @@ function MainApp() {
           {activeTab === 'keuangan' && (
             <KeuanganView
               keuanganList={keuanganList}
-              onSave={setKeuanganList}
+              onSave={handleSaveKeuanganList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1343,7 +1661,7 @@ function MainApp() {
           {activeTab === 'prestasi' && (
             <PrestasiView
               prestasiList={prestasiList}
-              onSave={setPrestasiList}
+              onSave={handleSavePrestasiList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1352,7 +1670,7 @@ function MainApp() {
           {activeTab === 'dokumentasi' && (
             <DokumentasiView
               dokumentasiList={dokumentasiList}
-              onSave={setDokumentasiList}
+              onSave={handleSaveDokumentasiList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1364,7 +1682,7 @@ function MainApp() {
               pembinaList={pembinaList}
               anggotaList={anggotaList}
               config={config}
-              onSave={setSuratList}
+              onSave={handleSaveSuratList}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />
@@ -1393,12 +1711,12 @@ function MainApp() {
           {activeTab === 'pengaturan' && (
             <PengaturanView
               config={config}
-              onSaveConfig={setConfig}
+              onSaveConfig={handleSaveConfig}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
               onPullFromGas={(url) => handlePullFromGas(url || false)}
               onPushToGas={(url) => handlePushToGas(url || false)}
-              isSyncingGas={isSyncingGas}
+              isSyncingGas={isSyncingGas || isAutoSaving}
               dataStats={dataStats}
               onNavigateToTab={setActiveTab}
             />
@@ -1407,7 +1725,7 @@ function MainApp() {
           {activeTab === 'manajemen-user' && (
             <ManajemenUserView
               users={users}
-              onSaveUsers={setUsers}
+              onSaveUsers={handleSaveUsers}
               currentUserRole={currentRole}
               onAddLog={handleAddLog}
             />

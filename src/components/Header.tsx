@@ -23,6 +23,7 @@ interface HeaderProps {
   onQuickNavigate: (tab: ActiveTab) => void;
   onSyncGas?: () => void;
   isSyncingGas?: boolean;
+  isAutoSaving?: boolean;
   onOpenLandingPage?: () => void;
 }
 
@@ -35,6 +36,7 @@ export const Header: React.FC<HeaderProps> = ({
   onQuickNavigate,
   onSyncGas,
   isSyncingGas = false,
+  isAutoSaving = false,
   onOpenLandingPage,
 }) => {
   const [currentDateTime, setCurrentDateTime] = useState<string>('');
@@ -148,17 +150,19 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Google Spreadsheet Sync Status / Trigger Button */}
+          {/* Google Spreadsheet Auto-Sync Status / Manual Refresh Trigger */}
           {config.gasWebAppUrl ? (
             <button
               onClick={onSyncGas}
-              disabled={isSyncingGas}
-              title={`Google Spreadsheet Terhubung. Klik untuk sinkronisasi data.${config.lastSyncTime ? ` Terakhir sinkron: ${config.lastSyncTime}` : ''}`}
+              disabled={isSyncingGas || isAutoSaving}
+              title={`Sinkronisasi otomatis dua arah dengan Google Spreadsheet aktif.${config.lastSyncTime ? ` Terakhir sinkron: ${config.lastSyncTime}` : ''} Klik untuk muat ulang sekarang.`}
               className="flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 rounded-xl text-xs font-semibold transition-all shadow-xs"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${isSyncingGas ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{isSyncingGas ? 'Menyinkronkan...' : 'Spreadsheet'}</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${(isSyncingGas || isAutoSaving) ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">
+                {isAutoSaving ? 'Menyimpan...' : isSyncingGas ? 'Menarik Data...' : 'Sinkron Otomatis'}
+              </span>
+              <span className={`w-2 h-2 rounded-full ${isAutoSaving ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`}></span>
             </button>
           ) : (
             <button

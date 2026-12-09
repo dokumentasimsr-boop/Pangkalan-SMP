@@ -56,13 +56,12 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
   const [formData, setFormData] = useState<PangkalanConfig>({
     ...config,
     autoSyncOnStart: config.autoSyncOnStart ?? true,
-    autoSyncOnChange: config.autoSyncOnChange ?? false,
+    autoSyncOnChange: config.autoSyncOnChange ?? true,
   });
   const [isTestingWebhook, setIsTestingWebhook] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string; latencyMs?: number } | null>(null);
   const [isPulling, setIsPulling] = useState(false);
   const [isPushing, setIsPushing] = useState(false);
-  const [isSyncingConfigSheet, setIsSyncingConfigSheet] = useState(false);
   const [isPushConfirmOpen, setIsPushConfirmOpen] = useState(false);
 
   // Synchronize internal form data whenever config changes (e.g. from Google Sheets Pull or startup)
@@ -71,7 +70,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
       ...prev,
       ...config,
       autoSyncOnStart: config.autoSyncOnStart ?? prev.autoSyncOnStart ?? true,
-      autoSyncOnChange: config.autoSyncOnChange ?? prev.autoSyncOnChange ?? false,
+      autoSyncOnChange: config.autoSyncOnChange ?? prev.autoSyncOnChange ?? true,
     }));
   }, [config]);
 
@@ -79,23 +78,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
     e.preventDefault();
     onSaveConfig(formData);
     onAddLog('Pengaturan', 'Update Konfigurasi', 'CONFIG', 'Memperbarui identitas pangkalan & nomor Gudep');
-    showToast('Konfigurasi identitas pangkalan berhasil disimpan!', 'success');
-
-    // Automatically sync updated config directly to CONFIG sheet in Google Spreadsheet if URL is configured
-    const trimmedUrl = (formData.gasWebAppUrl || '').trim();
-    if (trimmedUrl && GasService.isValidGasUrl(trimmedUrl)) {
-      setIsSyncingConfigSheet(true);
-      try {
-        const res = await GasService.pushEntity(trimmedUrl, 'SAVE_CONFIG', formData);
-        if (res && res.success) {
-          showToast('Data sheet CONFIG di Google Spreadsheet otomatis disinkronkan!', 'success');
-        }
-      } catch (err: any) {
-        console.warn('Auto-sync to Google Spreadsheet CONFIG sheet failed:', err);
-      } finally {
-        setIsSyncingConfigSheet(false);
-      }
-    }
+    showToast('Konfigurasi disimpan dan otomatis disinkronkan ke Google Spreadsheet!', 'success');
   };
 
   const handleTestGasWebhook = async () => {
@@ -461,7 +444,17 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
             )}
 
             {/* Sync Settings Toggles */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-xl text-emerald-950 flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-bold text-xs">Sinkronisasi Dua Arah Otomatis Aktif (Semua Pengguna)</p>
+                <p className="text-[11px] text-emerald-800 leading-relaxed">
+                  Database Google Spreadsheet menjadi sumber acuan utama. Perubahan langsung di Spreadsheet otomatis tampil di aplikasi, dan setiap pengisian atau edit oleh Admin, Pembina, maupun Petugas otomatis tersimpan ke Spreadsheet tanpa perlu menekan tombol tarik atau kirim manual.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <label className="flex items-start gap-3 p-3 bg-stone-50 border border-stone-200 rounded-xl cursor-pointer hover:bg-stone-100/80 transition-colors">
                 <input
                   type="checkbox"
@@ -473,7 +466,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                 <div>
                   <span className="font-semibold text-stone-900 block">Tarik Data Otomatis Saat Dibuka</span>
                   <span className="text-[11px] text-stone-500">
-                    Aplikasi akan otomatis memuat data terbaru dari Google Spreadsheet setiap kali dibuka.
+                    Aplikasi otomatis mengambil data terbaru dari Google Spreadsheet saat dibuka & secara berkala.
                   </span>
                 </div>
               </label>
@@ -482,29 +475,30 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                 <input
                   type="checkbox"
                   disabled={!isAdmin}
-                  checked={formData.autoSyncOnChange ?? false}
+                  checked={formData.autoSyncOnChange ?? true}
                   onChange={e => setFormData({ ...formData, autoSyncOnChange: e.target.checked })}
                   className="mt-0.5 rounded text-amber-700 focus:ring-amber-700"
                 />
                 <div>
-                  <span className="font-semibold text-stone-900 block">Sinkronisasi Otomatis Saat Data Berubah</span>
+                  <span className="font-semibold text-stone-900 block">Simpan Otomatis Saat Data Berubah</span>
                   <span className="text-[11px] text-stone-500">
-                    Kirim data ke Google Spreadsheet di latar belakang setiap kali data diinput atau diedit.
+                    Otomatis menyimpan ke Google Spreadsheet setiap kali Admin, Pembina, atau Petugas menginput/mengedit data.
                   </span>
                 </div>
               </label>
             </div>
 
-            {/* Manual Sync Actions */}
+            {/* Optional Manual Force-Sync Actions */}
             <div className="pt-3 border-t border-stone-100 flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={handleManualPull}
                 disabled={isPulling || isSyncingGas || !formData.gasWebAppUrl}
                 className="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl font-bold flex items-center gap-2 transition-all disabled:opacity-50"
+                title="Opsional: paksa muat ulang data terbaru dari Spreadsheet sekarang"
               >
                 <Download className={`w-4 h-4 text-amber-700 ${isPulling ? 'animate-bounce' : ''}`} />
-                <span>{isPulling ? 'Menarik Data...' : 'Tarik Semua Data dari Spreadsheet'}</span>
+                <span>{isPulling ? 'Menarik Data...' : 'Tarik Ulang Paksa (Opsional)'}</span>
               </button>
 
               <button
@@ -512,9 +506,10 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                 onClick={handleOpenPushConfirm}
                 disabled={isPushing || isSyncingGas || !formData.gasWebAppUrl}
                 className="px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-white rounded-xl font-bold flex items-center gap-2 transition-all disabled:opacity-50"
+                title="Opsional: timpa penuh seluruh sheet di Spreadsheet dengan data aplikasi saat ini"
               >
                 <Upload className={`w-4 h-4 text-amber-400 ${isPushing ? 'animate-bounce' : ''}`} />
-                <span>{isPushing ? 'Mengirim Data...' : 'Kirim & Timpa ke Spreadsheet (Push All)'}</span>
+                <span>{isPushing ? 'Mengirim Data...' : 'Timpa Penuh ke Spreadsheet (Opsional)'}</span>
               </button>
 
               <button
@@ -522,7 +517,7 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
                 onClick={handleClearCacheAndPull}
                 disabled={isPulling || isSyncingGas || !formData.gasWebAppUrl}
                 className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl font-semibold flex items-center gap-1.5 transition-all text-xs disabled:opacity-50"
-                title="Hapus cache data dummy lokal dan muat data murni dari Google Spreadsheet"
+                title="Hapus cache lokal dan muat data murni dari Google Spreadsheet"
               >
                 <Trash2 className="w-3.5 h-3.5 text-rose-600" />
                 <span>Bersihkan Cache & Tarik Ulang</span>
