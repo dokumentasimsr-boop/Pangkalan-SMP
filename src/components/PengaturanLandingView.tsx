@@ -167,6 +167,7 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
     karakter: boolean;
     reguPembina: boolean;
     allPresent: boolean;
+    missingIdentitasBadges?: boolean;
   } | null>(null);
   const [isCheckingPresence, setIsCheckingPresence] = useState(false);
 
@@ -258,10 +259,10 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
 
       // Check real presence in the spreadsheet
       const status = await handleCheckPresence(true);
-      if (status && !status.allPresent) {
+      if (status && (!status.allPresent || status.missingIdentitasBadges)) {
         setOutdatedNotice(true);
         setIsSheetGuideModalOpen(true);
-        showToast('Web App Apps Script di Google masih belum mengenali aksi pembuatan 4 sheet. Silakan ikuti panduan.', 'warning');
+        showToast('Web App Apps Script di Google masih perlu diperbarui agar baris lengkap (termasuk Kegiatan Akbar & Kurikulum SKU) tersinkron. Silakan ikuti panduan.', 'warning');
       } else {
         showToast('4 Sheet Landing Page (LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA) berhasil dibuat dan disinkronkan ke Spreadsheet!', 'success');
       }
@@ -690,16 +691,27 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
           </button>
         </div>
 
-        {/* Warning Callout when 4 sheets are missing in the spreadsheet */}
-        {sheetPresence && !sheetPresence.allPresent && (
+        {/* Warning Callout when 4 sheets are missing or LANDING_IDENTITAS is missing Kegiatan Akbar / Kurikulum SKU rows */}
+        {sheetPresence && (!sheetPresence.allPresent || sheetPresence.missingIdentitasBadges) && (
           <div className="bg-amber-950/60 border border-amber-600/50 rounded-2xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2.5 text-amber-200">
               <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
               <div>
-                <span className="font-bold text-white">4 Sheet Landing Page belum dibuat di Google Spreadsheet target:</span>{' '}
-                <span className="text-amber-300">
-                  Spreadsheet Anda belum memiliki lembar LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, dan LANDING_REGU_PEMBINA.
-                </span>
+                {!sheetPresence.allPresent ? (
+                  <>
+                    <span className="font-bold text-white">4 Sheet Landing Page belum dibuat di Google Spreadsheet target:</span>{' '}
+                    <span className="text-amber-300">
+                      Spreadsheet Anda belum memiliki lembar LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, dan LANDING_REGU_PEMBINA.
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-bold text-white">Baris Kegiatan Akbar & Kurikulum SKU belum ada di sheet LANDING_IDENTITAS:</span>{' '}
+                    <span className="text-amber-300">
+                      Parameter <code>BADGE_AKBAR_TITLE</code>, <code>BADGE_AKBAR_SUB</code>, <code>BADGE_SKU_TITLE</code>, dan <code>BADGE_SKU_SUB</code> belum masuk pada baris sheet <code>LANDING_IDENTITAS</code>. Jalankan ulang skrip atau perbarui Apps Script untuk melengkapinya otomatis tanpa menghapus data lama.
+                    </span>
+                  </>
+                )}
               </div>
             </div>
             <button
@@ -711,7 +723,7 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
               className="px-3 py-1.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shrink-0 shadow-sm"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Buat 4 Sheet Sekarang (Panduan 3 Detik) &rarr;</span>
+              <span>{!sheetPresence.allPresent ? 'Buat 4 Sheet Sekarang' : 'Lengkapi Baris LANDING_IDENTITAS'} &rarr;</span>
             </button>
           </div>
         )}
@@ -998,46 +1010,94 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
 
                 {/* Badges on Hero */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                  <div className="p-3.5 rounded-2xl bg-stone-950/60 border border-stone-800 space-y-2">
-                    <span className="font-semibold text-amber-400 text-[11px] block">
-                      Badge 1: Kegiatan Akbar
-                    </span>
-                    <input
-                      type="text"
-                      value={formData.identitas.hero.badgeAkbarTitle}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          identitas: {
-                            ...formData.identitas,
-                            hero: { ...formData.identitas.hero, badgeAkbarTitle: e.target.value },
-                          },
-                        })
-                      }
-                      className="w-full px-3 py-1.5 bg-stone-900 border border-stone-700 rounded-lg text-white font-medium"
-                      placeholder="PERKASA Mukhoyyam"
-                    />
+                  <div className="p-3.5 rounded-2xl bg-stone-950/60 border border-stone-800 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-amber-400 text-[11px] block">
+                        Badge 1: Kegiatan Akbar
+                      </span>
+                      <span className="text-[10px] font-mono text-stone-500">BADGE_AKBAR_*</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] text-stone-400 block">Label Atas (Sub-Judul)</label>
+                      <input
+                        type="text"
+                        value={formData.identitas.hero.badgeAkbarSub}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            identitas: {
+                              ...formData.identitas,
+                              hero: { ...formData.identitas.hero, badgeAkbarSub: e.target.value },
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-1.5 bg-stone-900 border border-stone-700 rounded-lg text-stone-200 text-xs"
+                        placeholder="Kegiatan Akbar"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] text-stone-400 block">Judul Kegiatan Akbar</label>
+                      <input
+                        type="text"
+                        value={formData.identitas.hero.badgeAkbarTitle}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            identitas: {
+                              ...formData.identitas,
+                              hero: { ...formData.identitas.hero, badgeAkbarTitle: e.target.value },
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-1.5 bg-stone-900 border border-stone-700 rounded-lg text-white font-medium"
+                        placeholder="PERKASA Mukhoyyam"
+                      />
+                    </div>
                   </div>
 
-                  <div className="p-3.5 rounded-2xl bg-stone-950/60 border border-stone-800 space-y-2">
-                    <span className="font-semibold text-emerald-400 text-[11px] block">
-                      Badge 2: Kurikulum SKU
-                    </span>
-                    <input
-                      type="text"
-                      value={formData.identitas.hero.badgeSkuTitle}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          identitas: {
-                            ...formData.identitas,
-                            hero: { ...formData.identitas.hero, badgeSkuTitle: e.target.value },
-                          },
-                        })
-                      }
-                      className="w-full px-3 py-1.5 bg-stone-900 border border-stone-700 rounded-lg text-white font-medium"
-                      placeholder="Ramu, Rakit, Terap"
-                    />
+                  <div className="p-3.5 rounded-2xl bg-stone-950/60 border border-stone-800 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-emerald-400 text-[11px] block">
+                        Badge 2: Kurikulum SKU
+                      </span>
+                      <span className="text-[10px] font-mono text-stone-500">BADGE_SKU_*</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] text-stone-400 block">Label Atas (Sub-Judul)</label>
+                      <input
+                        type="text"
+                        value={formData.identitas.hero.badgeSkuSub}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            identitas: {
+                              ...formData.identitas,
+                              hero: { ...formData.identitas.hero, badgeSkuSub: e.target.value },
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-1.5 bg-stone-900 border border-stone-700 rounded-lg text-stone-200 text-xs"
+                        placeholder="SKU & SKK"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] text-stone-400 block">Judul Kurikulum SKU</label>
+                      <input
+                        type="text"
+                        value={formData.identitas.hero.badgeSkuTitle}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            identitas: {
+                              ...formData.identitas,
+                              hero: { ...formData.identitas.hero, badgeSkuTitle: e.target.value },
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-1.5 bg-stone-900 border border-stone-700 rounded-lg text-white font-medium"
+                        placeholder="Ramu, Rakit, Terap"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2609,7 +2669,7 @@ export const PengaturanLandingView: React.FC<PengaturanLandingViewProps> = ({
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-800/50">Sub-Tab 1</span>
                 </div>
                 <p className="text-stone-300 leading-relaxed text-[11px]">
-                  Menyimpan identitas resmi pangkalan, nomor gudep pa/pi, alamat, kontak, logo, teks motto, judul banner hero, dan statistik santri.
+                  Menyimpan identitas resmi pangkalan, nomor gudep pa/pi, alamat, kontak, logo, teks motto, judul banner hero, serta badge <strong>Kegiatan Akbar</strong> (<code>BADGE_AKBAR_*</code>) dan <strong>Kurikulum SKU</strong> (<code>BADGE_SKU_*</code>).
                 </p>
                 <div className="font-mono text-[10px] text-stone-400 bg-stone-900 p-2 rounded-lg border border-stone-800/80">
                   Kolom: Parameter | Nilai | Kategori | Keterangan
@@ -2804,10 +2864,16 @@ function setupLandingPageSheets() {
         ['TELEPON', '(0341) 824555', 'Kontak', 'Nomor telepon pangkalan'],
         ['EMAIL', 'pramuka.albashiroh@gmail.com', 'Kontak', 'Email resmi pangkalan'],
         ['WEBSITE', 'https://smpitalbashiroh.sch.id', 'Kontak', 'Website portal resmi'],
+        ['LOGO_PANGKALAN_URL', '', 'Media', 'URL logo pangkalan / gugus depan'],
         ['HERO_TAGLINE', 'GERAKAN PRAMUKA SIT • GUGUS DEPAN KAB. MALANG', 'Hero Banner', 'Sub-judul motto'],
         ['HERO_TITLE', 'Pramuka Penggalang SMP IT Albashiroh Turen', 'Hero Banner', 'Judul utama landing page'],
         ['HERO_DESCRIPTION', 'Membina generasi muslim tangguh, mandiri, disiplin, berakhlak mulia, dan siap memimpin masa depan bangsa.', 'Hero Banner', 'Deskripsi pengantar pangkalan'],
-        ['HERO_IMAGE_URL', 'https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1200&q=80', 'Hero Banner', 'URL gambar latar hero banner']
+        ['HERO_IMAGE_URL', 'https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1200&q=80', 'Hero Banner', 'URL gambar latar hero banner'],
+        ['BADGE_AKBAR_TITLE', 'PERKASA Mukhoyyam', 'Kegiatan Akbar', 'Judul Kegiatan Akbar pada hero banner'],
+        ['BADGE_AKBAR_SUB', 'Kegiatan Akbar', 'Kegiatan Akbar', 'Label sub-judul Kegiatan Akbar pada hero banner'],
+        ['BADGE_SKU_TITLE', 'Ramu, Rakit, Terap', 'Kurikulum SKU', 'Judul Kurikulum SKU pada hero banner'],
+        ['BADGE_SKU_SUB', 'SKU & SKK', 'Kurikulum SKU', 'Label sub-judul Kurikulum SKU pada hero banner'],
+        ['KWARDA_TEXT', 'Jawa Timur', 'Hero Banner', 'Teks info Kwarda / Kwarcab di hero banner']
       ]
     },
     {
@@ -2856,13 +2922,24 @@ function setupLandingPageSheets() {
     sheet.setFrozenRows(1);
     if (def.rows && def.rows.length > 0 && sheet.getLastRow() === 1) {
       sheet.getRange(2, 1, def.rows.length, def.headers.length).setValues(def.rows);
+    } else if (def.name === 'LANDING_IDENTITAS' && def.rows && sheet.getLastRow() > 1) {
+      var existingParams = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues().map(function(r) {
+        return String(r[0] || '').trim().toUpperCase();
+      });
+      var missingRows = def.rows.filter(function(r) {
+        return existingParams.indexOf(String(r[0] || '').trim().toUpperCase()) === -1;
+      });
+      if (missingRows.length > 0) {
+        sheet.getRange(sheet.getLastRow() + 1, 1, missingRows.length, def.headers.length).setValues(missingRows);
+      }
     }
+    sheet.autoResizeColumns(1, def.headers.length);
   });
 
   try {
-    SpreadsheetApp.getUi().alert('Selamat! 4 Sheet Landing Page (LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA) berhasil dibuat!');
+    SpreadsheetApp.getUi().alert('Selamat! 4 Sheet Landing Page (LANDING_IDENTITAS lengkap dengan Kegiatan Akbar & Kurikulum SKU, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA) berhasil dibuat/dilengkapi!');
   } catch (e) {}
-  Logger.log('Sukses membuat 4 sheet landing page!');
+  Logger.log('Sukses membuat/melengkapi 4 sheet landing page!');
 }`;
                     navigator.clipboard.writeText(snippet);
                     setCopiedScript(true);

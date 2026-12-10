@@ -168,11 +168,11 @@ function setupEntireDatabase(payload) {
         ["HERO_TITLE", "Pramuka Penggalang SMP IT Albashiroh Turen", "Hero Banner", "Judul utama hero landing page"],
         ["HERO_DESCRIPTION", "Membina generasi muslim tangguh, mandiri, disiplin, berakhlak mulia, dan siap memimpin masa depan bangsa.", "Hero Banner", "Deskripsi pengantar pangkalan"],
         ["HERO_IMAGE_URL", "https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1200&q=80", "Hero Banner", "URL gambar latar hero banner"],
-        ["BADGE_AKBAR_TITLE", "KEMAH AKBAR 2026", "Hero Badge", "Judul badge kegiatan akbar"],
-        ["BADGE_AKBAR_SUB", "Bumi Perkemahan Coban Rondo", "Hero Badge", "Lokasi kegiatan akbar"],
-        ["BADGE_SKU_TITLE", "98% Tuntas SKU", "Hero Badge", "Judul badge pencapaian SKU"],
-        ["BADGE_SKU_SUB", "Ramu • Rakit • Terap", "Hero Badge", "Tingkat SKU di hero banner"],
-        ["KWARDA_TEXT", "Kwarran Turen - Kwarcab Kab. Malang - Kwarda Jatim", "Hero Banner", "Teks info kwarran-kwarcab-kwarda"]
+        ["BADGE_AKBAR_TITLE", "PERKASA Mukhoyyam", "Kegiatan Akbar", "Judul Kegiatan Akbar pada hero banner"],
+        ["BADGE_AKBAR_SUB", "Kegiatan Akbar", "Kegiatan Akbar", "Label sub-judul Kegiatan Akbar pada hero banner"],
+        ["BADGE_SKU_TITLE", "Ramu, Rakit, Terap", "Kurikulum SKU", "Judul Kurikulum SKU pada hero banner"],
+        ["BADGE_SKU_SUB", "SKU & SKK", "Kurikulum SKU", "Label sub-judul Kurikulum SKU pada hero banner"],
+        ["KWARDA_TEXT", "Jawa Timur", "Hero Banner", "Teks info Kwarda / Kwarcab di hero banner"]
       ]
     },
     {
@@ -242,9 +242,15 @@ function setupEntireDatabase(payload) {
     headerRange.setFontColor("#ffffff");
     headerRange.setHorizontalAlignment("center");
     
-    // Auto populate initial data if exists
+    // Auto populate initial data if exists, or append missing LANDING_IDENTITAS parameters
     if (def.data && def.data.length > 0 && sheet.getLastRow() === 1) {
       sheet.getRange(2, 1, def.data.length, def.headers.length).setValues(def.data);
+    } else if (def.name === "LANDING_IDENTITAS" && def.data && sheet.getLastRow() > 1) {
+      const existingParams = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues().map(r => String(r[0] || '').trim().toUpperCase());
+      const missingRows = def.data.filter(r => existingParams.indexOf(String(r[0] || '').trim().toUpperCase()) === -1);
+      if (missingRows.length > 0) {
+        sheet.getRange(sheet.getLastRow() + 1, 1, missingRows.length, def.headers.length).setValues(missingRows);
+      }
     }
     
     sheet.setFrozenRows(1);
@@ -296,11 +302,11 @@ function setupLandingPageSheets(payload) {
         ["HERO_TITLE", "Pramuka Penggalang SMP IT Albashiroh Turen", "Hero Banner", "Judul utama hero landing page"],
         ["HERO_DESCRIPTION", "Membina generasi muslim tangguh, mandiri, disiplin, berakhlak mulia, dan siap memimpin masa depan bangsa.", "Hero Banner", "Deskripsi pengantar pangkalan"],
         ["HERO_IMAGE_URL", "https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1200&q=80", "Hero Banner", "URL gambar latar hero banner"],
-        ["BADGE_AKBAR_TITLE", "KEMAH AKBAR 2026", "Hero Badge", "Judul badge kegiatan akbar"],
-        ["BADGE_AKBAR_SUB", "Bumi Perkemahan Coban Rondo", "Hero Badge", "Lokasi kegiatan akbar"],
-        ["BADGE_SKU_TITLE", "98% Tuntas SKU", "Hero Badge", "Judul badge pencapaian SKU"],
-        ["BADGE_SKU_SUB", "Ramu • Rakit • Terap", "Hero Badge", "Tingkat SKU di hero banner"],
-        ["KWARDA_TEXT", "Kwarran Turen - Kwarcab Kab. Malang - Kwarda Jatim", "Hero Banner", "Teks info kwarran-kwarcab-kwarda"]
+        ["BADGE_AKBAR_TITLE", "PERKASA Mukhoyyam", "Kegiatan Akbar", "Judul Kegiatan Akbar pada hero banner"],
+        ["BADGE_AKBAR_SUB", "Kegiatan Akbar", "Kegiatan Akbar", "Label sub-judul Kegiatan Akbar pada hero banner"],
+        ["BADGE_SKU_TITLE", "Ramu, Rakit, Terap", "Kurikulum SKU", "Judul Kurikulum SKU pada hero banner"],
+        ["BADGE_SKU_SUB", "SKU & SKK", "Kurikulum SKU", "Label sub-judul Kurikulum SKU pada hero banner"],
+        ["KWARDA_TEXT", "Jawa Timur", "Hero Banner", "Teks info Kwarda / Kwarcab di hero banner"]
       ]
     },
     {
@@ -369,12 +375,18 @@ function setupLandingPageSheets(payload) {
     headerRange.setHorizontalAlignment("center");
     if (def.data && def.data.length > 0 && sheet.getLastRow() === 1) {
       sheet.getRange(2, 1, def.data.length, def.headers.length).setValues(def.data);
+    } else if (def.name === "LANDING_IDENTITAS" && def.data && sheet.getLastRow() > 1) {
+      const existingParams = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues().map(r => String(r[0] || '').trim().toUpperCase());
+      const missingRows = def.data.filter(r => existingParams.indexOf(String(r[0] || '').trim().toUpperCase()) === -1);
+      if (missingRows.length > 0) {
+        sheet.getRange(sheet.getLastRow() + 1, 1, missingRows.length, def.headers.length).setValues(missingRows);
+      }
     }
     sheet.setFrozenRows(1);
     sheet.autoResizeColumns(1, def.headers.length);
   });
 
-  return { success: true, message: '4 Sheet Landing Page (LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA) berhasil dibuat!' };
+  return { success: true, message: '4 Sheet Landing Page (LANDING_IDENTITAS lengkap dengan Kegiatan Akbar & Kurikulum SKU, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA) berhasil dibuat/dilengkapi!' };
 }`
   },
   {
@@ -977,8 +989,8 @@ function saveConfigData(cfg) {
   });
 }
 
-function saveLandingIdentitasRows(rows) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+function saveLandingIdentitasRows(rows, payload) {
+  var ss = getTargetSpreadsheet(payload);
   var headers = ['Parameter', 'Nilai', 'Kategori', 'Keterangan'];
   if (!Array.isArray(rows) || rows.length === 0) return { success: true, count: 0 };
   return writeSheetRows(ss, 'LANDING_IDENTITAS', headers, rows, function(r) {
@@ -991,8 +1003,8 @@ function saveLandingIdentitasRows(rows) {
   });
 }
 
-function saveLandingGaleriData(list) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+function saveLandingGaleriData(list, payload) {
+  var ss = getTargetSpreadsheet(payload);
   var headers = ['ID_Galeri', 'Judul_Liputan', 'Kategori', 'Nama_Kegiatan', 'Deskripsi', 'URL_Foto', 'Sasaran', 'Frekuensi', 'Tag_Warna', 'Sorotan_Highlights'];
   if (!Array.isArray(list) || list.length === 0) return { success: true, count: 0 };
   return writeSheetRows(ss, 'LANDING_GALERI', headers, list, function(g) {
@@ -1012,8 +1024,8 @@ function saveLandingGaleriData(list) {
   });
 }
 
-function saveLandingKarakterData(karakterData) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+function saveLandingKarakterData(karakterData, payload) {
+  var ss = getTargetSpreadsheet(payload);
   var headers = ['Kategori_Kode', 'Nomor_Urut', 'Istilah_Atau_Judul', 'Arti_Terjemahan', 'Penjelasan_Deskripsi', 'Ikon'];
   if (!karakterData) return { success: true, count: 0 };
   
@@ -1057,8 +1069,8 @@ function saveLandingKarakterData(karakterData) {
   return writeSheetRows(ss, 'LANDING_KARAKTER', headers, rows, function(r) { return r; });
 }
 
-function saveLandingReguPembinaData(reguPembinaData) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+function saveLandingReguPembinaData(reguPembinaData, payload) {
+  var ss = getTargetSpreadsheet(payload);
   var headers = ['Tipe_Data', 'ID', 'Nama_Lengkap_Atau_Regu', 'Gender', 'Gelar_Atau_Pinru', 'Jabatan_Atau_Anggota', 'Kontak_Atau_Slogan', 'Email_Atau_Emoji', 'URL_Foto_Atau_Lambang', 'Pesan_Motivasi'];
   if (!reguPembinaData) return { success: true, count: 0 };
 
@@ -1146,11 +1158,11 @@ function convertIdentitasToRows(identitas) {
     { Parameter: 'HERO_TITLE', Nilai: hero.title || '', Kategori: 'Hero Banner', Keterangan: 'Judul utama hero section landing page' },
     { Parameter: 'HERO_DESCRIPTION', Nilai: hero.description || '', Kategori: 'Hero Banner', Keterangan: 'Deskripsi singkat di banner utama' },
     { Parameter: 'HERO_IMAGE_URL', Nilai: hero.heroImageUrl || '', Kategori: 'Hero Banner', Keterangan: 'URL foto utama background hero banner' },
-    { Parameter: 'BADGE_AKBAR_TITLE', Nilai: hero.badgeAkbarTitle || '', Kategori: 'Hero Badge', Keterangan: 'Judul badge akbar di hero' },
-    { Parameter: 'BADGE_AKBAR_SUB', Nilai: hero.badgeAkbarSub || '', Kategori: 'Hero Badge', Keterangan: 'Keterangan badge akbar di hero' },
-    { Parameter: 'BADGE_SKU_TITLE', Nilai: hero.badgeSkuTitle || '', Kategori: 'Hero Badge', Keterangan: 'Judul badge pencapaian SKU di hero' },
-    { Parameter: 'BADGE_SKU_SUB', Nilai: hero.badgeSkuSub || '', Kategori: 'Hero Badge', Keterangan: 'Keterangan badge SKU di hero' },
-    { Parameter: 'KWARDA_TEXT', Nilai: hero.kwardaText || '', Kategori: 'Hero Banner', Keterangan: 'Teks kwarda/kwarcab badge' }
+    { Parameter: 'BADGE_AKBAR_TITLE', Nilai: hero.badgeAkbarTitle || '', Kategori: 'Kegiatan Akbar', Keterangan: 'Judul Kegiatan Akbar pada hero banner' },
+    { Parameter: 'BADGE_AKBAR_SUB', Nilai: hero.badgeAkbarSub || '', Kategori: 'Kegiatan Akbar', Keterangan: 'Label sub-judul Kegiatan Akbar pada hero banner' },
+    { Parameter: 'BADGE_SKU_TITLE', Nilai: hero.badgeSkuTitle || '', Kategori: 'Kurikulum SKU', Keterangan: 'Judul Kurikulum SKU pada hero banner' },
+    { Parameter: 'BADGE_SKU_SUB', Nilai: hero.badgeSkuSub || '', Kategori: 'Kurikulum SKU', Keterangan: 'Label sub-judul Kurikulum SKU pada hero banner' },
+    { Parameter: 'KWARDA_TEXT', Nilai: hero.kwardaText || '', Kategori: 'Hero Banner', Keterangan: 'Teks info Kwarda / Kwarcab di hero banner' }
   ];
 }
 

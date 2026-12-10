@@ -130,6 +130,15 @@ function doPost(e) {
       case 'SAVE_USERS':
         result = saveUsersData(payload);
         break;
+      case 'SAVE_LANDING_CONTENT':
+        result = saveLandingContentData(payload);
+        break;
+      case 'SETUP_LANDING_SHEETS':
+        result = setupLandingPageSheets(payload);
+        if (payload && (payload.landingContent || payload.landingIdentitas)) {
+          saveLandingContentData(payload);
+        }
+        break;
       case 'LOGIN':
         result = handleLogin(payload.username, payload.password);
         break;
@@ -248,7 +257,11 @@ function getAllDatabaseData() {
     keuangan: getSheetObjects(ss, 'KEUANGAN'),
     prestasi: getSheetObjects(ss, 'PRESTASI'),
     dokumentasi: getSheetObjects(ss, 'DOKUMENTASI'),
-    surat: getSheetObjects(ss, 'SURAT')
+    surat: getSheetObjects(ss, 'SURAT'),
+    landingIdentitas: getSheetObjects(ss, 'LANDING_IDENTITAS'),
+    landingGaleri: getSheetObjects(ss, 'LANDING_GALERI'),
+    landingKarakter: getSheetObjects(ss, 'LANDING_KARAKTER'),
+    landingReguPembina: getSheetObjects(ss, 'LANDING_REGU_PEMBINA')
   };
 }
 
@@ -383,6 +396,9 @@ function syncAllDatabase(payload) {
   if (payload.suratMenyurat || payload.surat) counts.surat = saveSuratData(payload.suratMenyurat || payload.surat).count;
   if (payload.users) counts.users = saveUsersData(payload.users).count;
   if (payload.config) counts.config = saveConfigData(payload.config).count;
+  if (payload.landingIdentitas || payload.landingGaleri || payload.landingKarakter || payload.landingReguPembina || payload.landingContent) {
+    counts.landing = saveLandingContentData(payload).count;
+  }
   
   return { success: true, message: 'Seluruh database berhasil disinkronkan ke Google Spreadsheet', counts: counts };
 }
@@ -553,6 +569,70 @@ function saveConfigData(cfg) {
   return writeSheetRows(ss, 'CONFIG', headers, keyMap, function(item) {
     return [item.key, item.val, item.desc];
   });
+}
+
+function saveLandingIdentitasRows(rows) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var headers = ['Parameter', 'Nilai', 'Kategori', 'Keterangan'];
+  if (!Array.isArray(rows) || rows.length === 0) return { success: true, count: 0 };
+  return writeSheetRows(ss, 'LANDING_IDENTITAS', headers, rows, function(r) {
+    return [
+      r.Parameter || r.parameter || r.Key || r.key || '',
+      r.Nilai !== undefined ? r.Nilai : (r.nilai !== undefined ? r.nilai : (r.Value !== undefined ? r.Value : '')),
+      r.Kategori || r.kategori || 'Identitas',
+      r.Keterangan || r.keterangan || ''
+    ];
+  });
+}
+
+function saveLandingGaleriData(list) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var headers = ['ID_Galeri', 'Judul_Liputan', 'Kategori', 'Nama_Kegiatan', 'Deskripsi', 'URL_Foto', 'Sasaran', 'Frekuensi', 'Tag_Warna', 'Sorotan_Highlights'];
+  if (!Array.isArray(list) || list.length === 0) return { success: true, count: 0 };
+  return writeSheetRows(ss, 'LANDING_GALERI', headers, list, function(g) {
+    var hl = Array.isArray(g.poinHighlights) ? g.poinHighlights.join(' | ') : (g.poinHighlights || g.Sorotan_Highlights || '');
+    return [
+      g.id || g.ID_Galeri || '', g.judul || g.Judul_Liputan || '', g.kategori || g.Kategori || '',
+      g.namaKegiatan || g.Nama_Kegiatan || '', g.deskripsi || g.Deskripsi || '', g.imageUrl || g.URL_Foto || '',
+      g.sasaran || g.Sasaran || '', g.frekuensi || g.Frekuensi || '', g.tagWarna || g.Tag_Warna || 'amber', hl
+    ];
+  });
+}
+
+function saveLandingKarakterData(karakterData) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var headers = ['Kategori_Kode', 'Nomor_Urut', 'Istilah_Atau_Judul', 'Arti_Terjemahan', 'Penjelasan_Deskripsi', 'Ikon'];
+  if (!karakterData) return { success: true, count: 0 };
+  if (Array.isArray(karakterData)) {
+    return writeSheetRows(ss, 'LANDING_KARAKTER', headers, karakterData, function(k) {
+      return [k.Kategori_Kode || k.kategori || '', k.Nomor_Urut || k.nomor || 1, k.Istilah_Atau_Judul || k.judul || '', k.Arti_Terjemahan || k.arti || '', k.Penjelasan_Deskripsi || k.deskripsi || '', k.Ikon || k.icon || ''];
+    });
+  }
+  return { success: true, count: 0 };
+}
+
+function saveLandingReguPembinaData(reguPembinaData) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var headers = ['Tipe_Data', 'ID', 'Nama_Lengkap_Atau_Regu', 'Gender', 'Gelar_Atau_Pinru', 'Jabatan_Atau_Anggota', 'Kontak_Atau_Slogan', 'Email_Atau_Emoji', 'URL_Foto_Atau_Lambang', 'Pesan_Motivasi'];
+  if (!Array.isArray(reguPembinaData)) return { success: true, count: 0 };
+  return writeSheetRows(ss, 'LANDING_REGU_PEMBINA', headers, reguPembinaData, function(rp) {
+    return [
+      rp.Tipe_Data || rp.tipe || 'PEMBINA', rp.ID || rp.id || '', rp.Nama_Lengkap_Atau_Regu || rp.nama || '',
+      rp.Gender || rp.gender || 'Pa', rp.Gelar_Atau_Pinru || rp.gelar || rp.pinru || '', rp.Jabatan_Atau_Anggota || rp.jabatan || '',
+      rp.Kontak_Atau_Slogan || rp.kontak || rp.slogan || '', rp.Email_Atau_Emoji || rp.email || rp.emoji || '',
+      rp.URL_Foto_Atau_Lambang || rp.fotoUrl || rp.lambangUrl || '', rp.Pesan_Motivasi || rp.pesanMotivasi || ''
+    ];
+  });
+}
+
+function saveLandingContentData(payload) {
+  if (!payload || typeof payload !== 'object') return { success: true, count: 0 };
+  var total = 0;
+  if (payload.landingIdentitas) total += saveLandingIdentitasRows(payload.landingIdentitas).count;
+  if (payload.landingGaleri) total += saveLandingGaleriData(payload.landingGaleri).count;
+  if (payload.landingKarakter) total += saveLandingKarakterData(payload.landingKarakter).count;
+  if (payload.landingReguPembina) total += saveLandingReguPembinaData(payload.landingReguPembina).count;
+  return { success: true, count: total, message: 'Konten Landing Page berhasil disimpan ke Google Spreadsheet' };
 }`,
     },
     SetupSheet: {
@@ -623,8 +703,8 @@ function setupInitialSheets() {
   SpreadsheetApp.getUi().alert('Berhasil menginisialisasi seluruh sheet database Pramuka termasuk 4 Sheet Landing Page!');
 }
 
-function setupLandingPageSheets() {
-  var targetId = '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
+function setupLandingPageSheets(payload) {
+  var targetId = (payload && payload.spreadsheetId) ? payload.spreadsheetId : '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
   var ss;
   try {
     ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -638,7 +718,33 @@ function setupLandingPageSheets() {
   }
   if (!ss) throw new Error('Spreadsheet tidak dapat diakses!');
   var landingDefs = [
-    { name: 'LANDING_IDENTITAS', headers: ['Parameter', 'Nilai', 'Kategori', 'Keterangan'] },
+    {
+      name: 'LANDING_IDENTITAS',
+      headers: ['Parameter', 'Nilai', 'Kategori', 'Keterangan'],
+      rows: [
+        ['NAMA_PANGKALAN', 'Pangkalan SMP IT Albashiroh Turen', 'Identitas', 'Nama pangkalan resmi Gugus Depan'],
+        ['NAMA_SEKOLAH', 'SMP IT Albashiroh', 'Identitas', 'Nama lembaga sekolah induk'],
+        ['NOMOR_GUDEP_PA', '14.213', 'Gugus Depan', 'Nomor Gudep Satuan Putra'],
+        ['NOMOR_GUDEP_PI', '14.214', 'Gugus Depan', 'Nomor Gudep Satuan Putri'],
+        ['KWARRAN', 'Turen', 'Kwartir', 'Kwartir Ranting'],
+        ['KWARCAB', 'Kabupaten Malang', 'Kwartir', 'Kwartir Cabang'],
+        ['KWARDA', 'Jawa Timur', 'Kwartir', 'Kwartir Daerah'],
+        ['ALAMAT', 'Jl. Panglima Sudirman No. 45, Turen, Kabupaten Malang, Jawa Timur', 'Kontak', 'Alamat lengkap pangkalan'],
+        ['TELEPON', '(0341) 824555', 'Kontak', 'Nomor telepon pangkalan'],
+        ['EMAIL', 'pramuka.albashiroh@gmail.com', 'Kontak', 'Email resmi pangkalan'],
+        ['WEBSITE', 'https://smpitalbashiroh.sch.id', 'Kontak', 'Website portal resmi'],
+        ['LOGO_PANGKALAN_URL', '', 'Media', 'URL logo pangkalan / gugus depan'],
+        ['HERO_TAGLINE', 'GERAKAN PRAMUKA SIT • GUGUS DEPAN KAB. MALANG', 'Hero Banner', 'Sub-judul motto'],
+        ['HERO_TITLE', 'Pramuka Penggalang SMP IT Albashiroh Turen', 'Hero Banner', 'Judul utama landing page'],
+        ['HERO_DESCRIPTION', 'Membina generasi muslim tangguh, mandiri, disiplin, berakhlak mulia, dan siap memimpin masa depan bangsa.', 'Hero Banner', 'Deskripsi pengantar pangkalan'],
+        ['HERO_IMAGE_URL', 'https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1200&q=80', 'Hero Banner', 'URL gambar latar hero banner'],
+        ['BADGE_AKBAR_TITLE', 'PERKASA Mukhoyyam', 'Kegiatan Akbar', 'Judul Kegiatan Akbar pada hero banner'],
+        ['BADGE_AKBAR_SUB', 'Kegiatan Akbar', 'Kegiatan Akbar', 'Label sub-judul Kegiatan Akbar pada hero banner'],
+        ['BADGE_SKU_TITLE', 'Ramu, Rakit, Terap', 'Kurikulum SKU', 'Judul Kurikulum SKU pada hero banner'],
+        ['BADGE_SKU_SUB', 'SKU & SKK', 'Kurikulum SKU', 'Label sub-judul Kurikulum SKU pada hero banner'],
+        ['KWARDA_TEXT', 'Jawa Timur', 'Hero Banner', 'Teks info Kwarda / Kwarcab di hero banner']
+      ]
+    },
     { name: 'LANDING_GALERI', headers: ['ID_Galeri', 'Judul_Liputan', 'Kategori', 'Nama_Kegiatan', 'Deskripsi', 'URL_Foto', 'Sasaran', 'Frekuensi', 'Tag_Warna', 'Sorotan_Highlights'] },
     { name: 'LANDING_KARAKTER', headers: ['Kategori_Kode', 'Nomor_Urut', 'Istilah_Atau_Judul', 'Arti_Terjemahan', 'Penjelasan_Deskripsi', 'Ikon'] },
     { name: 'LANDING_REGU_PEMBINA', headers: ['Tipe_Data', 'ID', 'Nama_Lengkap_Atau_Regu', 'Gender', 'Gelar_Atau_Pinru', 'Jabatan_Atau_Anggota', 'Kontak_Atau_Slogan', 'Email_Atau_Emoji', 'URL_Foto_Atau_Lambang', 'Pesan_Motivasi'] }
@@ -654,8 +760,24 @@ function setupLandingPageSheets() {
       .setFontColor('#ffffff')
       .setFontWeight('bold');
     sheet.setFrozenRows(1);
+    if (def.rows && def.rows.length > 0 && sheet.getLastRow() === 1) {
+      sheet.getRange(2, 1, def.rows.length, def.headers.length).setValues(def.rows);
+    } else if (def.name === 'LANDING_IDENTITAS' && def.rows && sheet.getLastRow() > 1) {
+      var existingParams = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues().map(function(r) {
+        return String(r[0] || '').trim().toUpperCase();
+      });
+      var missingRows = def.rows.filter(function(r) {
+        return existingParams.indexOf(String(r[0] || '').trim().toUpperCase()) === -1;
+      });
+      if (missingRows.length > 0) {
+        sheet.getRange(sheet.getLastRow() + 1, 1, missingRows.length, def.headers.length).setValues(missingRows);
+      }
+    }
   });
-  SpreadsheetApp.getUi().alert('Berhasil membuat 4 Sheet Landing Page: LANDING_IDENTITAS, LANDING_GALERI, LANDING_KARAKTER, LANDING_REGU_PEMBINA!');
+  try {
+    SpreadsheetApp.getUi().alert('Berhasil membuat/melengkapi 4 Sheet Landing Page termasuk baris Kegiatan Akbar & Kurikulum SKU!');
+  } catch (e) {}
+  return { success: true, message: '4 Sheet Landing Page berhasil dibuat/dilengkapi!' };
 }`,
     },
   };

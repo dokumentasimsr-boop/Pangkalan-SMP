@@ -1012,10 +1012,10 @@ export function convertLandingContentToSheetsPayload(content: LandingPageContent
     { Parameter: 'HERO_TITLE', Nilai: hero.title || '', Kategori: 'Hero Banner', Keterangan: 'Judul utama hero section landing page' },
     { Parameter: 'HERO_DESCRIPTION', Nilai: hero.description || '', Kategori: 'Hero Banner', Keterangan: 'Deskripsi singkat di banner utama' },
     { Parameter: 'HERO_IMAGE_URL', Nilai: hero.heroImageUrl || '', Kategori: 'Hero Banner', Keterangan: 'URL foto utama background hero banner' },
-    { Parameter: 'BADGE_AKBAR_TITLE', Nilai: hero.badgeAkbarTitle || '', Kategori: 'Hero Badge', Keterangan: 'Judul badge akbar di hero' },
-    { Parameter: 'BADGE_AKBAR_SUB', Nilai: hero.badgeAkbarSub || '', Kategori: 'Hero Badge', Keterangan: 'Keterangan badge akbar di hero' },
-    { Parameter: 'BADGE_SKU_TITLE', Nilai: hero.badgeSkuTitle || '', Kategori: 'Hero Badge', Keterangan: 'Judul badge pencapaian SKU di hero' },
-    { Parameter: 'BADGE_SKU_SUB', Nilai: hero.badgeSkuSub || '', Kategori: 'Hero Badge', Keterangan: 'Keterangan badge SKU di hero' },
+    { Parameter: 'BADGE_AKBAR_TITLE', Nilai: hero.badgeAkbarTitle || '', Kategori: 'Kegiatan Akbar', Keterangan: 'Judul Kegiatan Akbar pada hero banner' },
+    { Parameter: 'BADGE_AKBAR_SUB', Nilai: hero.badgeAkbarSub || '', Kategori: 'Kegiatan Akbar', Keterangan: 'Label sub-judul Kegiatan Akbar pada hero banner' },
+    { Parameter: 'BADGE_SKU_TITLE', Nilai: hero.badgeSkuTitle || '', Kategori: 'Kurikulum SKU', Keterangan: 'Judul Kurikulum SKU pada hero banner' },
+    { Parameter: 'BADGE_SKU_SUB', Nilai: hero.badgeSkuSub || '', Kategori: 'Kurikulum SKU', Keterangan: 'Label sub-judul Kurikulum SKU pada hero banner' },
     { Parameter: 'KWARDA_TEXT', Nilai: hero.kwardaText || '', Kategori: 'Hero Banner', Keterangan: 'Teks kwarda/kwarcab badge' },
   ];
 
@@ -1162,11 +1162,11 @@ export function normalizeLandingIdentitas(raw: any, existingIdentitas?: any) {
       title: dict['herotitle'] || existingIdentitas?.hero?.title || 'Pramuka Penggalang SMP IT Albashiroh Turen',
       description: dict['herodescription'] || existingIdentitas?.hero?.description || 'Membina generasi muslim tangguh, mandiri, disiplin, berakhlak mulia, dan siap memimpin masa depan bangsa.',
       heroImageUrl: dict['heroimageurl'] || existingIdentitas?.hero?.heroImageUrl || '',
-      badgeAkbarTitle: dict['badgeakbartitle'] || existingIdentitas?.hero?.badgeAkbarTitle || 'KEMAH AKBAR 2026',
-      badgeAkbarSub: dict['badgeakbarsub'] || existingIdentitas?.hero?.badgeAkbarSub || 'Bumi Perkemahan Coban Rondo',
-      badgeSkuTitle: dict['badgeskutitle'] || existingIdentitas?.hero?.badgeSkuTitle || '98% Tuntas SKU',
-      badgeSkuSub: dict['badgeskusub'] || existingIdentitas?.hero?.badgeSkuSub || 'Ramu • Rakit • Terap',
-      kwardaText: dict['kwardatext'] || existingIdentitas?.hero?.kwardaText || 'Kwarran Turen - Kwarcab Kab. Malang - Kwarda Jatim',
+      badgeAkbarTitle: dict['badgeakbartitle'] || dict['kegiatanakbartitle'] || dict['kegiatanakbar'] || dict['badgeakbar'] || existingIdentitas?.hero?.badgeAkbarTitle || 'PERKASA Mukhoyyam',
+      badgeAkbarSub: dict['badgeakbarsub'] || dict['kegiatanakbarsub'] || dict['labelkegiatanakbar'] || existingIdentitas?.hero?.badgeAkbarSub || 'Kegiatan Akbar',
+      badgeSkuTitle: dict['badgeskutitle'] || dict['kurikulumskutitle'] || dict['kurikulumsku'] || dict['badgesku'] || existingIdentitas?.hero?.badgeSkuTitle || 'Ramu, Rakit, Terap',
+      badgeSkuSub: dict['badgeskusub'] || dict['kurikulumskusub'] || dict['labelkurikulumsku'] || existingIdentitas?.hero?.badgeSkuSub || 'SKU & SKK',
+      kwardaText: dict['kwardatext'] || existingIdentitas?.hero?.kwardaText || 'Jawa Timur',
     },
   };
 }
@@ -2023,25 +2023,39 @@ export class GasService {
     karakter: boolean;
     reguPembina: boolean;
     allPresent: boolean;
+    missingIdentitasBadges: boolean;
   }> {
-    const checkSheet = async (sheetName: string): Promise<boolean> => {
+    const fetchSheetCsv = async (sheetName: string): Promise<string> => {
       try {
-        const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}&_t=${Date.now()}`;
+        const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(sheetName)}&_t=${Date.now()}`;
         const res = await fetch(url, { method: 'GET', cache: 'no-store' });
-        if (!res.ok) return false;
+        if (!res.ok) return '';
         const text = await res.text();
-        return text.trim().length > 0;
+        return text.trim();
       } catch {
-        return false;
+        return '';
       }
     };
 
-    const [identitas, galeri, karakter, reguPembina] = await Promise.all([
-      checkSheet('LANDING_IDENTITAS'),
-      checkSheet('LANDING_GALERI'),
-      checkSheet('LANDING_KARAKTER'),
-      checkSheet('LANDING_REGU_PEMBINA'),
+    const [identitasCsv, galeriCsv, karakterCsv, reguPembinaCsv] = await Promise.all([
+      fetchSheetCsv('LANDING_IDENTITAS'),
+      fetchSheetCsv('LANDING_GALERI'),
+      fetchSheetCsv('LANDING_KARAKTER'),
+      fetchSheetCsv('LANDING_REGU_PEMBINA'),
     ]);
+
+    const identitas = identitasCsv.length > 0;
+    const galeri = galeriCsv.length > 0;
+    const karakter = karakterCsv.length > 0;
+    const reguPembina = reguPembinaCsv.length > 0;
+
+    let missingIdentitasBadges = false;
+    if (identitas) {
+      const upper = identitasCsv.toUpperCase();
+      const hasAkbar = upper.includes('BADGE_AKBAR_TITLE') || upper.includes('KEGIATAN_AKBAR');
+      const hasSku = upper.includes('BADGE_SKU_TITLE') || upper.includes('KURIKULUM_SKU');
+      missingIdentitasBadges = !hasAkbar || !hasSku;
+    }
 
     return {
       identitas,
@@ -2049,6 +2063,7 @@ export class GasService {
       karakter,
       reguPembina,
       allPresent: identitas && galeri && karakter && reguPembina,
+      missingIdentitasBadges,
     };
   }
 
@@ -2217,16 +2232,6 @@ export class GasService {
   static async setupLandingSheets(webAppUrl: string, content: LandingPageContent, spreadsheetId?: string): Promise<GasApiResponse> {
     const trimmedUrl = (webAppUrl || '').trim();
     const targetSpreadsheetId = spreadsheetId || '1Y-AWGJ_aQxreJll1U3UykEWX0_E2fxMb3S7GwSGWAM4';
-
-    // Explicitly detect if still pointing to default legacy Web App URL
-    if (trimmedUrl.includes('AKfycby-8H2ZkmqDGumaaYQQmOgdTMdC2n_C0sWmZ22VHHONSy3S0CA-2UCCmzDnPxgrob2f')) {
-      const err: any = new Error(
-        'Aplikasi masih menggunakan URL Web App bawaan (lama) yang belum mengenali 4 sheet landing page. Silakan buat "Penerapan Baru (New deployment)" di Apps Script spreadsheet Anda, lalu tempelkan URL Web App baru Anda ke kolom yang tersedia.'
-      );
-      err.isDefaultUrl = true;
-      err.isOutdatedDeployment = true;
-      throw err;
-    }
 
     const sheetsPayload = convertLandingContentToSheetsPayload(content);
     const payload = {
